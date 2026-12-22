@@ -16,7 +16,7 @@ export default defineConfig({
       includeAssets: ['favicon.svg', 'icons/apple-touch-icon.png'],
       manifest: {
         id: './',
-        name: 'PixlDeck 像素卡组',
+        name: 'PixlDeck',
         short_name: 'PixlDeck',
         description: '纯静态 Amiibo 图鉴与 Pixl.js (OLED) Web Bluetooth 遥控台，零后端、零密钥上传。',
         lang: 'zh-CN',

@@ -1,17 +1,17 @@
 import type {
   Amiibo,
+  GameThemeKey,
   RewardSet,
   RewardThemeConfig,
   RewardThemeKey,
   RewardsData,
-  ThemeKey,
   UnlockType,
 } from '../types';
 import raw from '../data/rewards_zh.json';
 
 export const rewardsData = raw as unknown as RewardsData;
 
-export const THEME_KEYS: ThemeKey[] = ['zelda', 'splatoon', 'acnh', 'mario'];
+export const THEME_KEYS: GameThemeKey[] = ['zelda', 'splatoon', 'acnh', 'mario'];
 
 export const UNLOCK_TYPE_LABELS: Record<UnlockType, string> = rewardsData.unlockTypes ?? {
   daily_drop: '每日随机掉落',
@@ -60,8 +60,54 @@ export function resolveRewardTheme(amiibo: Pick<Amiibo, 'amiiboSeries' | 'gameSe
 }
 
 export function getZhName(amiibo: Pick<Amiibo, 'name'>): string {
-  return rewardsData.zhNames[amiibo.name] ?? amiibo.name;
+  const exact = rewardsData.zhNames[amiibo.name];
+  if (exact) return exact;
+  // Composite fallback: "<character> - <variant>" where both parts are known
+  // (covers e.g. all 90 Mario Sports Superstars character × sport cards).
+  const composite = /^(.+?)\s+-\s+(.+)$/.exec(amiibo.name);
+  if (composite) {
+    const base = rewardsData.zhNames[composite[1]];
+    const suffix = NAME_SUFFIX_ZH[composite[2]];
+    if (base && suffix) return `${base}（${suffix}）`;
+  }
+  return amiibo.name;
 }
+
+/** True when the card has a curated or composite Chinese name (not just the English original). */
+export function hasZhTranslation(amiibo: Pick<Amiibo, 'name'>): boolean {
+  return getZhName(amiibo) !== amiibo.name;
+}
+
+/** Displayed name contains CJK characters (used to decide whether to show the "no official zh name" chip). */
+export function containsCjk(value: string): boolean {
+  return /[\u3400-\u9fff]/.test(value);
+}
+
+const NAME_SUFFIX_ZH: Record<string, string> = {
+  // Mario Sports Superstars
+  Baseball: '棒球',
+  Soccer: '足球',
+  Tennis: '网球',
+  Golf: '高尔夫',
+  'Horse Racing': '赛马',
+  // editions / variants
+  Wedding: '婚礼',
+  Cat: '猫',
+  'Gold Edition': '黄金版',
+  'Silver Edition': '银色版',
+  'Player 2': '玩家 2',
+  'My Mario Wooden Blocks': '我的马力欧木制积木',
+  'Power Up Band': '能量提升手环',
+  'Metroid Dread': '密特罗德 生存恐惧',
+  // outfits / modes
+  Jacket: '夹克',
+  Coat: '大衣',
+  Kimono: '和服',
+  Sweater: '毛衣',
+  Dress: '连衣裙',
+  Alterna: '阿尔忒那',
+  'Side Order': 'Side Order',
+};
 
 export function getZhSeries(series: string): string {
   return rewardsData.zhSeries[series] ?? series;

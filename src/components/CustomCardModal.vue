@@ -260,7 +260,7 @@ function onPickImport(): void {
           type="button"
           role="tab"
           class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
-          :class="tab === 'bin' ? 'bg-accent text-[#05070a]' : 'text-zinc-400 hover:text-zinc-100'"
+          :class="tab === 'bin' ? 'bg-accent on-accent' : 'text-zinc-400 hover:text-zinc-100'"
           :aria-selected="tab === 'bin'"
           @click="tab = 'bin'"
         >
@@ -271,7 +271,7 @@ function onPickImport(): void {
           type="button"
           role="tab"
           class="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition"
-          :class="tab === 'manual' ? 'bg-accent text-[#05070a]' : 'text-zinc-400 hover:text-zinc-100'"
+          :class="tab === 'manual' ? 'bg-accent on-accent' : 'text-zinc-400 hover:text-zinc-100'"
           :aria-selected="tab === 'manual'"
           @click="tab = 'manual'"
         >

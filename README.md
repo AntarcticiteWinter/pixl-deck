@@ -1,4 +1,4 @@
-# PixlDeck（像素卡组）
+# PixlDeck
 
 纯静态前端 Amiibo 图鉴 + **Pixl.js（OLED 版）** Web Bluetooth 遥控台。零后端、零密钥上传，可直接托管在 GitHub Pages，通过桌面版 Chrome / Edge 连接 Pixl.js 管理固定卡、临时新卡与存档备份。
 
@@ -8,7 +8,9 @@
 
 ## 功能
 
-- **图鉴**：954+ 条 Amiibo，支持搜索（原名 / 中文译名 / 编号）、系列 / 游戏筛选、绑定状态与收藏筛选；图片按 `imgwebp → image → 内联 SVG 占位图` 逐级降级并懒加载。
+- **图鉴**：954+ 条 Amiibo，支持搜索（原名 / 中文译名 / 编号）、系列 / 游戏筛选、绑定状态与收藏筛选；图片按 `imgwebp → image → 内联 SVG 占位图` 逐级降级并懒加载。卡片与详情对 `nameZh === name` 的条目只显示一行主标题，系列胶囊相同去重，`head_tail` 编号仅保留舞台左下角一处胶囊。
+- **中文译名**：`rewards_zh.json` 的 `zhNames` 收录 241 条精确映射，外加「角色 - 运动 / 版本」组合规则（覆盖全部 90 张马力欧运动系列卡等），当前共解析约 **346 / 865** 个唯一名称（约 40%）；仍缺中文名的卡片（主要是 Animal Crossing 村民长尾、部分联动 / 第三方系列）只显示英文原名，并在详情区标注「暂无官方中文名」，不机器翻译、不编造官方译名。运行 `node scripts/zh-coverage.mjs` 可分组列出缺失名单，核对官方中文名后补入 `zhNames` 即可。
+- **排序（8 种，持久化到 localStorage）**：`推荐热门`（默认，本地静态权重：策展角色热度 + 系列权重 + 核心奖励加成 + 本地收藏 / 刷卡偏好，并在前 48 位做系列均衡，避免被单一系列刷屏；**不含任何全网实时热度数字**）、`最新发售` / `最早发售`（`jp → na → eu → au`，缺失排末尾）、`刷卡次数最多`、`已绑定优先`、`已收藏优先`、`名称 A–Z / 拼音`（`zh-Hans-CN`）、`编号升序`；与搜索 / 系列 / 状态 / 批量多选联动，切换排序不会改变当前右侧展柜选中卡片，「重置筛选」恢复默认推荐排序。纯函数实现在 `src/services/amiibo/sort.ts`，兼容无 `release` 的自定义卡。
 - **数据体验**：先渲染 IndexedDB 缓存或本地 `amiibo_fallback.json`（68 条四大系列兜底），再后台静默拉取远端 API（15 秒 `AbortController` 超时、并发去重）。**缓存超过 24 小时**才会自动静默刷新；对比更新前后的归一化主键集合，有新增时弹出轻量 Toast「已同步最新图鉴（新增 X 张）」。`amiibo_extra.json` 本地增量补丁与用户自定义卡优先级更高。
 - **自定义卡**：IndexedDB `custom_amiibos` 表（高于远端 API 与 `amiibo_extra.json`，刷新 / 清理远端缓存不会删除）。「+ 自定义卡」支持拖入 `.bin` 零密钥明文识别 `0x54–0x5F`（head / tail / 非零 variant）、手动录入、导入 / 导出 `custom_amiibos.json`（校验 + ID 归一化去重）、单张手动删除。
 - **认领设备现有 `.bin`**：顶栏「认领 .bin」与绑定弹窗内的明显入口，默认扫描根目录 / `/amiibo` / `/Fixed` / `/amiidb`，也可多选常见目录或输入自定义目录（自动规范前导 / 尾随斜杠并校验固件文件夹路径上限）；读取明文 ID 后一键归档到 Fixed（已存在绝不覆盖）；图鉴没有的 ID 自动建为自定义卡。
@@ -23,9 +25,12 @@
   - 纯浏览器 WebCrypto 实现 NTAG215 签发：随机 7 字节 UID（首字节 `0x04`）+ `BCC0 = 0x88 ^ u0 ^ u1 ^ u2` / `BCC1 = u3 ^ u4 ^ u5 ^ u6`，写入 head/tail（V3 variant 标注「V3 卡片生成请先实机测试兼容性」），经两轮 HMAC-SHA256 DRBG、AES-128-CTR 与 data/tag HMAC-SHA256 输出完整 **540B** 并做解密往返自检。
   - 已加载有效密钥后可一键「生成并永久写入 Fixed」（不存在才生成，严格复用 `uploadFixedBin` 防覆盖 / 写后校验 / 可选 `0x1A`）与「生成全新随机 UID 写入 `_temp_spin.bin`」（绝不触碰 `Fixed/`）。
   - 当页面处于非安全上下文（如局域网 `http://192.168.x.x`）或缺少 `crypto.subtle` 时，会明确提示 **WebCrypto 加密与 Web Bluetooth 均要求 HTTPS（如 GitHub Pages）或 localhost 访问**，不会静默失败。
-- **PWA 可安装**：通过 `vite-plugin-pwa` 生成 `manifest.webmanifest`（名称 `PixlDeck 像素卡组`、主题 / 背景 `#050507`、`display: standalone`、192/512 + maskable 真实 PNG 图标）与 Service Worker。SW 仅预缓存应用壳静态资源（JS / CSS / HTML / 本地资源），**不缓存 `amiiboapi.org` API 响应**（图鉴仍由 IndexedDB + 24h 刷新管理）；`raw.githubusercontent.com` 角色图片使用有上限的 `StaleWhileRevalidate` 运行时缓存（最多 400 条、30 天）；检测到新版本时弹出带「立即刷新」按钮的 Toast。
-- **四大主题**：`zelda` / `splatoon` / `acnh` / `mario` 通过 CSS 变量切换背景光晕、强调色与发光阴影；纯黑 `#050507` 展柜舞台，桌面右侧常驻详情、移动端抽屉。
-- **展柜与可核验奖励数据**：中文译名、结构化的掉落 / 解锁内容、累计解锁规则与里程碑、双层发光菱形次数条（内联 SVG，不依赖 Unicode 菱形字符，适配 `prefers-reduced-motion`）、`+1 已刷卡 / -1 / 重置` 校准与本地 00:00 每日计数。`src/data/rewards_zh.json`（v2）每条奖励包含 `game`、`unlockType`（`daily_drop` / `battle_wins` / `fixed_unlock` / `villager` / `fp_fighter`）、`condition`、`drops`（`nameZh`、`rarity`、可选精确 `rate`）、`source`、`verified`；**未逐条核验的条目一律不填 `rate` 并标记「社区整理 / 待核验」**，不编造百分比；`cardRewards` 为 52 张核心卡提供卡片级机制说明（Zelda 独家装备 / 滑翔伞布料 / 狼林克 / 伊波娜、斯普拉遁 3 胜场解锁、动森居民邀请等。累计里程碑明确标注为本地展柜玩法）。
+- **PWA 可安装**：通过 `vite-plugin-pwa` 生成 `manifest.webmanifest`（名称 `PixlDeck`、主题 / 背景 `#050507`、`display: standalone`、192/512 + maskable 真实 PNG 图标）与 Service Worker。SW 仅预缓存应用壳静态资源（JS / CSS / HTML / 本地资源），**不缓存 `amiiboapi.org` API 响应**（图鉴仍由 IndexedDB + 24h 刷新管理）；`raw.githubusercontent.com` 角色图片使用有上限的 `StaleWhileRevalidate` 运行时缓存（最多 400 条、30 天）；检测到新版本时弹出带「立即刷新」按钮的 Toast。
+- **主题与深浅双模式**：`zelda` / `splatoon` / `acnh` / `mario` 四大主题 + **`plain` 素色经典主题**，每个主题都有独立的深色展柜 / 亮色明快配色与全屏内联 SVG 底纹（零外链、零绝对路径）：塞尔达佐纳乌 / 希卡同心漩涡、斯普拉遁墨溅 + 斜向网点、动森叶脉 + 编织斜纹、马力欧斜纹 + 虚线圈 / 星芒 / 砖块、素色主题为纯色无底纹；顶栏主题圆点旁提供紧凑的深色 / 亮色切换（持久化）。
+- **玻璃展柜主舞台**：无边框沉浸式 `DetailPanel` 舞台，主题底纹 + 大立绘（约放大 35%，水平垂直居中）；「手办立绘 ↔ 虚拟收藏盒」双缩略图切换（收藏盒为纯 CSS/SVG 绘制：角色主视觉背卡、飞机挂孔、透明吸塑罩高光与官方风格红标 + 彩色 amiibo 字标底条，零外链盒照、全 954 张可用）；渐隐菱形分割线、双层发光菱形次数条（Zelda 希卡青 `#28ecff`，其余主题高对比发光色，内联 SVG 无 Unicode 菱形）、`+1` 时新点亮菱形播放光晕脉冲。
+- **全屏灯箱**：点击舞台 / 放大镜按钮打开，`<Teleport to="body">` + `fixed inset-0 flex items-center justify-center` 全视口正居中；`×` 固定右上角，点遮罩或 `Esc` 关闭；底部悬浮条支持手办 / 收藏盒切换、`- / 缩放比例 / +`（1.0x–2.5x）、滚轮缩放、放大后拖拽平移与复位。
+- **卡片与微交互**：立体玻璃 / 亚克力卡片（主题渐变玻璃底、顶部 1px 内发光、128° 镜面反光、主题色聚光、落地接触阴影、选中双层发光描边）；桌面精细指针下左侧卡片 ±4° 3D 倾角 + 跟随鼠标的玻璃高光，右侧舞台 ±7° 分层视差（背景光晕 / 背卡底纹 / 手办 / 吸塑罩错层），手办 6s 呼吸微浮，按钮按压缩放；全部动画适配 `prefers-reduced-motion`，触屏自动降级。
+- **展柜奖励**：结构化掉落 / 解锁内容、累计解锁规则与里程碑、`+1 已刷卡 / -1 / 重置` 校准与本地 00:00 每日计数（中文译名、概率池与里程碑均为本地展示玩法，仅供参考；未核验概率不填数字）。
 - **BLE 双轨**：真实 Web Bluetooth 适配器 + 内存 Demo 设备；无 Web Bluetooth 环境（Safari / Firefox / iOS / 非安全上下文）会给出明确引导。
 - **防丢存档**：
   - 固定卡只写 `${DRIVE}/Fixed/${amiiboKey}.bin`；写入前用 `0x16` 做**大小写不敏感**存在性检查，**已存在绝不覆盖**。
@@ -147,16 +152,18 @@ scripts/ble-selftest.ts              BLE + 批量写入安全逻辑自测（不�
 scripts/keygen-selftest.ts           NTAG215 加解密往返自测（假密钥，不参与构建）
 scripts/sync-amiibo.mjs              每周快照抓取 / 严格校验脚本
 scripts/import-botw-drops.ts         开发期 botw-tools 掉率文本导入脚本（不联网、不进 dist）
+scripts/zh-coverage.mjs              中文译名覆盖率报告（只读，不修改文件）
 src/
-  App.vue                            主舞台（筛选、网格、详情、批量选择、弹窗编排）
+  App.vue                            主舞台（筛选、排序、网格、详情、批量选择、弹窗编排）
   pwa.ts                             Service Worker 注册与更新提示 Toast
   components/                        TopBar / CatalogFilters / AmiiboCard / AmiiboImage /
-                                     DetailPanel / DiamondCounter / BaseModal / Toasts /
+                                     DetailPanel / DiamondCounter / CollectorBox / ThemePattern /
+                                     ImageLightbox / BaseModal / Toasts /
                                      BindModal / SettingsModal / BackupModal / GuidanceModal /
                                      KeyImportPanel / CustomCardModal / ClaimModal / BatchWriteModal
   data/                              amiibo_fallback.json / amiibo_extra.json / rewards_zh.json
   services/
-    amiibo/                          normalize.ts / catalog.ts / custom.ts / keyGenerator.ts
+    amiibo/                          normalize.ts / catalog.ts / custom.ts / keyGenerator.ts / sort.ts
     ble/                             protocol.ts / pixlClient.ts / webBluetoothAdapter.ts /
                                      demoAdapter.ts / library.ts / mutex.ts / types.ts / batch.ts
     db.ts / settings.ts / rewards.ts

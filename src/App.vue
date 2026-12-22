@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ChevronDown, ListChecks, SearchX, Sparkles } from 'lucide-vue-next';
 import TopBar from './components/TopBar.vue';
+import ThemePattern from './components/ThemePattern.vue';
 import CatalogFilters from './components/CatalogFilters.vue';
 import AmiiboCard from './components/AmiiboCard.vue';
 import DetailPanel from './components/DetailPanel.vue';
@@ -17,8 +18,10 @@ import type { Amiibo, DeviceMode } from './types';
 import type { TempWriteResult, UploadFixedResult } from './services/ble/library';
 import type { BatchRunResult } from './services/ble/batch';
 import { catalogState, initCatalog, refreshCatalog, sourceLabel } from './stores/catalog';
-import { settings } from './stores/settings';
+import { settings, updateSettings } from './stores/settings';
 import { getZhName, getZhSeries } from './services/rewards';
+import { sortAmiibos } from './services/amiibo/sort';
+import type { AmiiboSortKey } from './types';
 import { incrementCount, loadProgressStore, progressState, toggleFavorite } from './stores/progress';
 import {
   checkFixedFile,
@@ -40,6 +43,11 @@ const search = ref('');
 const seriesFilter = ref('all');
 const gameFilter = ref('all');
 const statusFilter = ref('all');
+/** 排序方式持久化在 settings（localStorage: pixldeck:settings:v1）。 */
+const sortBy = computed<AmiiboSortKey>({
+  get: () => settings.sortBy,
+  set: (value) => updateSettings({ sortBy: value }),
+});
 const visibleLimit = ref(120);
 
 const selectedKey = ref<string | null>(null);
@@ -192,7 +200,7 @@ const gameOptions = computed(() => {
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   const status = statusFilter.value;
-  return items.value.filter((a) => {
+  const matched = items.value.filter((a) => {
     if (seriesFilter.value !== 'all' && a.amiiboSeries !== seriesFilter.value) return false;
     if (gameFilter.value !== 'all' && a.gameSeries !== gameFilter.value) return false;
     const bound = Boolean(progressState.bindings[a.key]);
@@ -207,12 +215,16 @@ const filtered = computed(() => {
     }
     return true;
   });
+  return sortAmiibos(matched, sortBy.value, {
+    bindings: progressState.bindings,
+    progress: progressState.progress,
+  });
 });
 
 const visibleItems = computed(() => filtered.value.slice(0, visibleLimit.value));
 const remaining = computed(() => Math.max(0, filtered.value.length - visibleItems.value.length));
 
-watch([search, seriesFilter, gameFilter, statusFilter], () => {
+watch([search, seriesFilter, gameFilter, statusFilter, sortBy], () => {
   visibleLimit.value = 120;
 });
 
@@ -221,6 +233,7 @@ function resetFilters(): void {
   seriesFilter.value = 'all';
   gameFilter.value = 'all';
   statusFilter.value = 'all';
+  sortBy.value = 'recommended';
 }
 
 async function onRefresh(): Promise<void> {
@@ -476,7 +489,9 @@ onMounted(() => {
 
 <template>
   <div class="relative min-h-screen">
-    <div class="stage-backdrop" aria-hidden="true" />
+    <div class="stage-backdrop" aria-hidden="true">
+      <ThemePattern uid="page-bg" variant="page" />
+    </div>
 
     <div class="relative z-10">
       <TopBar
@@ -494,6 +509,7 @@ onMounted(() => {
               v-model:series="seriesFilter"
               v-model:game="gameFilter"
               v-model:status="statusFilter"
+              v-model:sort="sortBy"
               :series-options="seriesOptions"
               :game-options="gameOptions"
               :result-count="filtered.length"
@@ -592,7 +608,7 @@ onMounted(() => {
       <Transition name="drawer">
         <div
           v-if="mobileDetailOpen"
-          class="fixed right-0 top-0 z-40 h-full w-full max-w-md overflow-y-auto border-l border-white/[0.08] bg-[#07070c] shadow-2xl xl:hidden"
+          class="drawer-surface fixed right-0 top-0 z-40 h-full w-full max-w-md overflow-y-auto border-l shadow-2xl xl:hidden"
         >
           <DetailPanel
             :amiibo="selected"
@@ -644,7 +660,7 @@ onMounted(() => {
       <Transition name="fade">
         <div
           v-if="batchMode"
-          class="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-[min(46rem,calc(100vw-1.5rem))] flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-accent/30 bg-[#0a0a12]/95 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+          class="batch-bar fixed inset-x-0 bottom-4 z-30 mx-auto flex w-[min(46rem,calc(100vw-1.5rem))] flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border px-4 py-3 backdrop-blur-xl"
         >
           <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
             <ListChecks :size="16" class="text-accent" />

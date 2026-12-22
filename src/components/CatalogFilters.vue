@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { AlertTriangle, Database, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Search, X, Zap } from 'lucide-vue-next';
+import { AlertTriangle, ArrowUpDown, Database, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Search, X, Zap } from 'lucide-vue-next';
+import type { AmiiboSortKey } from '../types';
+import { AMIIBO_SORT_OPTIONS } from '../services/amiibo/sort';
 import { formatDateTime } from '../utils/format';
 
 interface Option {
@@ -18,6 +20,7 @@ const search = defineModel<string>('search', { required: true });
 const series = defineModel<string>('series', { required: true });
 const game = defineModel<string>('game', { required: true });
 const status = defineModel<string>('status', { required: true });
+const sort = defineModel<AmiiboSortKey>('sort', { required: true });
 
 defineProps<{
   seriesOptions: Option[];
@@ -46,8 +49,15 @@ const emit = defineEmits<{
 }>();
 
 const hasActiveFilter = computed(
-  () => Boolean(search.value.trim()) || series.value !== 'all' || game.value !== 'all' || status.value !== 'all',
+  () =>
+    Boolean(search.value.trim()) ||
+    series.value !== 'all' ||
+    game.value !== 'all' ||
+    status.value !== 'all' ||
+    sort.value !== 'recommended',
 );
+
+const sortHint = computed(() => AMIIBO_SORT_OPTIONS.find((opt) => opt.value === sort.value)?.hint ?? '');
 
 const STATUS_OPTIONS: Option[] = [
   { value: 'all', label: '全部状态' },
@@ -87,22 +97,35 @@ const STATUS_OPTIONS: Option[] = [
 
         <!-- Filters -->
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-          <select v-model="series" class="select-dark min-w-0 sm:w-40" aria-label="按系列筛选">
+          <select v-model="series" class="select-dark min-w-0 sm:w-36" aria-label="按系列筛选">
             <option value="all">全部系列</option>
             <option v-for="opt in seriesOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
-          <select v-model="game" class="select-dark min-w-0 sm:w-36" aria-label="按游戏系列筛选">
+          <select v-model="game" class="select-dark min-w-0 sm:w-32" aria-label="按游戏系列筛选">
             <option value="all">全部游戏</option>
             <option v-for="opt in gameOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
-          <select v-model="status" class="select-dark col-span-2 min-w-0 sm:col-span-1 sm:w-36" aria-label="按绑定 / 收藏状态筛选">
+          <select v-model="status" class="select-dark min-w-0 sm:w-32" aria-label="按绑定 / 收藏状态筛选">
             <option v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
+          <label class="relative min-w-0 sm:w-36" :title="sortHint">
+            <ArrowUpDown :size="12" class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
+            <select
+              v-model="sort"
+              class="select-dark w-full !pl-7"
+              aria-label="排序方式"
+              :title="sortHint"
+            >
+              <option v-for="opt in AMIIBO_SORT_OPTIONS" :key="opt.value" :value="opt.value" :title="opt.hint">
+                {{ opt.label }}
+              </option>
+            </select>
+          </label>
           <button
             v-if="hasActiveFilter"
             type="button"
             class="btn-soft btn-xs col-span-2 sm:col-span-1"
-            title="清空全部筛选条件"
+            title="清空全部筛选条件并恢复默认排序（推荐热门）"
             @click="emit('reset')"
           >
             <RotateCcw :size="12" />

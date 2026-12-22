@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   AlertTriangle,
   Check,
@@ -17,11 +17,15 @@ import {
   Star,
   Upload,
   X,
+  ZoomIn,
 } from 'lucide-vue-next';
 import type { Amiibo, RewardDrop } from '../types';
 import AmiiboImage from './AmiiboImage.vue';
 import DiamondCounter from './DiamondCounter.vue';
 import KeyImportPanel from './KeyImportPanel.vue';
+import CollectorBox from './CollectorBox.vue';
+import ThemePattern from './ThemePattern.vue';
+import ImageLightbox from './ImageLightbox.vue';
 import { keyRetailState } from '../stores/keyRetail';
 import {
   getCardRewardSet,
@@ -32,6 +36,7 @@ import {
   getUnlockTypeLabel,
   getZhName,
   getZhSeries,
+  containsCjk,
   hasCompleteRates,
   resolveRewardTheme,
   sumRates,
@@ -63,9 +68,38 @@ const emit = defineEmits<{
 const keyLoaded = computed(() => keyRetailState.loaded);
 
 const copied = ref(false);
+const viewMode = ref<'figure' | 'box'>('figure');
+const lightboxOpen = ref(false);
+const stageEl = ref<HTMLElement | null>(null);
+const stageTilting = ref(false);
+const pulseIndex = ref<number | null>(null);
+const pulseToken = ref(0);
+
+watch(
+  () => props.amiibo?.key,
+  () => {
+    viewMode.value = 'figure';
+    lightboxOpen.value = false;
+    pulseIndex.value = null;
+    stageTilting.value = false;
+  },
+);
 
 const zhName = computed(() => (props.amiibo ? getZhName(props.amiibo) : ''));
+const showSubName = computed(() => {
+  const card = props.amiibo;
+  if (!card) return false;
+  const zh = zhName.value.trim().toLowerCase();
+  const en = card.name.trim().toLowerCase();
+  return Boolean(en) && en !== zh;
+});
+const showMissingZh = computed(() => !containsCjk(zhName.value));
 const zhSeries = computed(() => (props.amiibo ? getZhSeries(props.amiibo.amiiboSeries) : ''));
+const seriesLabel = computed(() => {
+  const card = props.amiibo;
+  if (!card) return '';
+  return zhSeries.value === card.amiiboSeries ? zhSeries.value : `${zhSeries.value} · ${card.amiiboSeries}`;
+});
 const release = computed(() => (props.amiibo ? formatRelease(props.amiibo.release) : null));
 
 const rewardTheme = computed(() => (props.amiibo ? resolveRewardTheme(props.amiibo) : 'generic'));
@@ -126,13 +160,55 @@ const RARITY_META: Record<RewardDrop['rarity'], { label: string; bar: string; ch
   epic: { label: '史诗', bar: 'from-amber-300/90 to-orange-400', chip: 'border-amber-300/30 bg-amber-300/10 text-amber-200' },
 };
 
+/* --------------------------- stage subtle parallax ------------------------ */
+function canStageTilt(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return (
+    window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function onStageMove(event: PointerEvent): void {
+  if (event.pointerType === 'touch' || !canStageTilt()) return;
+  const el = stageEl.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width === 0 || rect.height === 0) return;
+  const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+  const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+  // ±7deg layered parallax
+  el.style.setProperty('--stage-rx', `${((0.5 - y) * 14).toFixed(2)}deg`);
+  el.style.setProperty('--stage-ry', `${((x - 0.5) * 14).toFixed(2)}deg`);
+  stageTilting.value = true;
+}
+
+function onStageLeave(): void {
+  const el = stageEl.value;
+  if (el) {
+    el.style.setProperty('--stage-rx', '0deg');
+    el.style.setProperty('--stage-ry', '0deg');
+  }
+  stageTilting.value = false;
+}
+
+function openLightbox(): void {
+  lightboxOpen.value = true;
+}
+
+/* ------------------------------- actions ---------------------------------- */
 function onIncrement(): void {
-  if (props.amiibo) void incrementCount(props.amiibo.key);
+  if (!props.amiibo) return;
+  pulseIndex.value = count.value;
+  pulseToken.value += 1;
+  void incrementCount(props.amiibo.key);
 }
 function onDecrement(): void {
+  pulseIndex.value = null;
   if (props.amiibo) void decrementCount(props.amiibo.key);
 }
 function onReset(): void {
+  pulseIndex.value = null;
   if (props.amiibo) void resetCount(props.amiibo.key);
 }
 function onToggleFavorite(): void {
@@ -179,20 +255,94 @@ async function onCopyPath(): Promise<void> {
       </div>
       <p class="text-sm font-semibold text-zinc-200">从图鉴中选择一张卡片</p>
       <p class="max-w-xs text-xs leading-relaxed text-zinc-500">
-        展柜会展示中文译名、掉落概率池、累计解锁里程碑，以及固定卡 / 临时新卡的设备写入操作。
+        展柜会展示主题沉浸舞台、虚拟收藏盒、掉落 / 解锁内容与本地累计里程碑，以及固定卡 / 临时新卡的设备写入操作。
       </p>
     </div>
 
     <template v-else>
+      <!-- Immersive center stage -->
+      <div
+        ref="stageEl"
+        class="detail-stage mx-3 mt-3 h-[330px] sm:mx-4 sm:h-[378px]"
+        @pointermove="onStageMove"
+        @pointerleave="onStageLeave"
+      >
+        <ThemePattern uid="detail-stage" variant="stage" />
+        <div class="stage-scene">
+          <button
+            type="button"
+            class="stage-parallax"
+            :class="{ 'is-tilting': stageTilting }"
+            :aria-label="`${zhName} 大图预览`"
+            title="点击打开全屏大图"
+            @click="openLightbox"
+          >
+            <div class="detail-stage-halo" aria-hidden="true" />
+            <div class="detail-stage-ring" aria-hidden="true" />
+            <div v-if="viewMode === 'figure'" class="stage-figure">
+              <div class="stage-float h-full w-full">
+                <AmiiboImage :webp="amiibo.imgwebp" :png="amiibo.image" :alt="zhName" eager />
+              </div>
+            </div>
+            <div v-else class="stage-box-wrap">
+              <div class="stage-float h-full w-full">
+                <CollectorBox :amiibo="amiibo" uid="detail-box" />
+              </div>
+            </div>
+          </button>
+        </div>
+
+        <span class="stage-key-pill" title="Amiibo 归一化编号（head_tail）">{{ amiibo.key }}</span>
+
+        <button type="button" class="stage-zoom-btn" aria-label="放大查看" title="放大查看" @click.stop="openLightbox">
+          <ZoomIn :size="18" />
+        </button>
+      </div>
+
+      <!-- Figure / collector box thumbnails -->
+      <div class="mt-3 flex items-center justify-center gap-3">
+        <button
+          type="button"
+          class="stage-thumb"
+          :class="{ 'is-active': viewMode === 'figure' }"
+          :aria-pressed="viewMode === 'figure'"
+          aria-label="手办立绘视图"
+          title="手办立绘"
+          @click="viewMode = 'figure'"
+        >
+          <div class="h-full w-full p-1.5">
+            <AmiiboImage :webp="amiibo.imgwebp" :png="amiibo.image" :alt="zhName" eager />
+          </div>
+        </button>
+        <button
+          type="button"
+          class="stage-thumb"
+          :class="{ 'is-active': viewMode === 'box' }"
+          :aria-pressed="viewMode === 'box'"
+          aria-label="虚拟收藏盒视图"
+          title="虚拟收藏盒"
+          @click="viewMode = 'box'"
+        >
+          <span class="stage-thumb-box" aria-hidden="true" />
+        </button>
+        <span class="ml-1 hidden text-[10px] leading-tight text-zinc-500 sm:block">
+          立绘 / 收藏盒<br />点击舞台放大
+        </span>
+      </div>
+
       <!-- Title block -->
       <div class="px-4 pt-4 sm:px-5">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-1.5">
           <span class="chip-accent">
             <Sparkles :size="10" />
             {{ themeTagLabel }}
           </span>
-          <span v-if="amiibo.variant" class="chip font-mono">V3 · variant</span>
-          <span v-if="amiibo.source !== 'remote'" class="chip" :class="amiibo.source === 'custom' ? 'border-accent-2/40 bg-accent-2/10 text-accent-2' : 'text-zinc-400'">
+          <span v-if="amiibo.variant" class="chip font-mono">V3</span>
+          <span
+            v-if="amiibo.source !== 'remote'"
+            class="chip"
+            :class="amiibo.source === 'custom' ? 'border-accent-2/40 bg-accent-2/10 text-accent-2' : ''"
+          >
             {{ amiibo.source === 'custom' ? '自定义卡' : amiibo.source === 'extra' ? '本地补丁' : amiibo.source === 'cache' ? '本地缓存' : '离线兜底' }}
           </span>
           <button
@@ -211,61 +361,47 @@ async function onCopyPath(): Promise<void> {
           </button>
         </div>
 
-        <h2 class="mt-2.5 text-[26px] font-black leading-tight tracking-tight text-white">{{ zhName }}</h2>
-        <p class="mt-0.5 break-words text-xs text-zinc-500">{{ amiibo.name }}</p>
+        <h2 class="mt-2.5 text-center text-[28px] font-black leading-tight tracking-tight text-white">{{ zhName }}</h2>
+        <p v-if="showSubName" class="mt-0.5 text-center text-xs text-zinc-500">{{ amiibo.name }}</p>
 
-        <div class="mt-2 flex flex-wrap items-center gap-1.5">
-          <span class="chip" :title="amiibo.amiiboSeries">{{ zhSeries }} · {{ amiibo.amiiboSeries }}</span>
+        <div class="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+          <span class="chip" :title="seriesLabel">{{ seriesLabel }}</span>
           <span class="chip">{{ amiibo.type }}</span>
           <span v-if="release" class="chip">
             <Clock :size="10" />
             {{ release.date }}（{{ release.region }}）
           </span>
-          <span class="chip font-mono text-[10px]">{{ amiibo.key }}</span>
+          <span
+            v-if="showMissingZh"
+            class="chip border-amber-400/25 bg-amber-400/10 text-amber-200"
+            title="当前显示英文原名；官方中文译名尚未收录，可在本地自定义卡中使用中文名，或由维护者补充到 rewards_zh.json 的 zhNames"
+          >
+            暂无官方中文名
+          </span>
         </div>
       </div>
 
-      <!-- Glow stage -->
-      <div class="relative mx-4 mt-3 h-56 shrink-0 overflow-hidden rounded-2xl border border-white/[0.06] bg-black/60 sm:mx-5 sm:h-64">
-        <div class="detail-halo pointer-events-none absolute inset-8 rounded-full opacity-90" />
-        <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(0,0,0,0.55)_100%)]" />
-        <svg class="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14]" aria-hidden="true">
-          <defs>
-            <pattern id="stage-grid" width="26" height="26" patternUnits="userSpaceOnUse">
-              <path d="M26 0H0V26" fill="none" stroke="currentColor" stroke-width="1" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#stage-grid)" class="text-accent" />
-        </svg>
-        <div
-          class="pointer-events-none absolute left-1/2 top-1/2 h-[76%] w-[76%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-accent/15"
-        />
-        <div class="absolute inset-3 sm:inset-4">
-          <AmiiboImage :webp="amiibo.imgwebp" :png="amiibo.image" :alt="zhName" eager />
-        </div>
-        <span class="absolute left-3 top-3 font-mono text-[10px] tracking-wider text-zinc-500">
-          NO.{{ amiibo.head }}·{{ amiibo.tail }}
-        </span>
-        <span class="absolute bottom-3 right-3 rounded-full border border-accent/25 bg-black/55 px-2 py-0.5 text-[10px] font-medium text-accent backdrop-blur">
-          {{ zhSeries }}
-        </span>
-        <span v-if="amiibo.variant" class="absolute right-3 top-3 rounded-full border border-white/10 bg-black/60 px-2 py-0.5 font-mono text-[10px] text-zinc-300 backdrop-blur">
-          variant {{ amiibo.variant }}
-        </span>
+      <!-- Fading decorative divider -->
+      <div class="stage-divider mx-5 mt-3.5" aria-hidden="true">
+        <svg viewBox="0 0 10 10" class="h-2 w-2 shrink-0"><path d="M10 1 3 5l7 4Z" fill="currentColor" /></svg>
+        <span class="stage-divider-line" />
+        <svg viewBox="0 0 14 14" class="h-3 w-3 shrink-0"><path d="M7 0.8 13.2 7 7 13.2 0.8 7Z" fill="currentColor" /></svg>
+        <span class="stage-divider-line" />
+        <svg viewBox="0 0 10 10" class="h-2 w-2 shrink-0"><path d="M0 1l7 4-7 4Z" fill="currentColor" /></svg>
       </div>
 
       <!-- Counter block -->
-      <div class="mx-4 mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] p-3.5 sm:mx-5">
+      <div class="detail-card mx-4 mt-3.5 p-4 sm:mx-5">
         <div class="flex items-center justify-between gap-2">
           <span class="section-label">刷卡累计</span>
           <span class="font-mono text-xs text-zinc-400">
-            累计 <span class="text-base font-bold text-accent">{{ count }}</span> 次
+            累计 <span class="text-xl font-black text-accent">{{ count }}</span> 次
           </span>
         </div>
 
-        <div class="mt-2.5 rounded-xl border border-white/[0.05] bg-black/35 px-3 py-2.5">
-          <DiamondCounter :count="count" :max="diamondMax" />
-          <p class="mt-2 text-[11px] leading-relaxed text-zinc-400">
+        <div class="mt-3 rounded-2xl border border-white/[0.05] bg-black/25 px-3 py-3">
+          <DiamondCounter :count="count" :max="diamondMax" :pulse-index="pulseIndex" :pulse-token="pulseToken" />
+          <p class="mt-2.5 text-[11px] leading-relaxed text-zinc-400">
             <template v-if="nextMilestone">
               距离下一里程碑「{{ nextMilestone.title }}」还差
               <span class="font-mono font-semibold text-accent">{{ nextMilestone.count - count }}</span> 次
@@ -276,7 +412,7 @@ async function onCopyPath(): Promise<void> {
           </p>
         </div>
 
-        <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <div class="mt-3 flex flex-wrap items-center gap-1.5">
           <button type="button" class="btn-primary btn-xs" title="实际在 Switch 上完成一次有效刷卡后手动 +1" @click="onIncrement">
             <Plus :size="13" />
             +1 已刷卡
@@ -292,7 +428,7 @@ async function onCopyPath(): Promise<void> {
           <span class="ml-auto text-[10px] text-zinc-600">默认不把点选卡片当作已刷</span>
         </div>
 
-        <div class="mt-2.5 space-y-1.5 text-[11px] leading-relaxed">
+        <div class="mt-3 space-y-1.5 text-[11px] leading-relaxed">
           <p v-if="dailyLimit !== null" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-400">
             <span class="chip" :class="dailyReached ? 'border-amber-400/40 bg-amber-400/10 text-amber-200' : ''">
               <Clock :size="10" />
@@ -309,7 +445,7 @@ async function onCopyPath(): Promise<void> {
       </div>
 
       <!-- Drops -->
-      <div class="mx-4 mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5 sm:mx-5">
+      <div class="detail-card mx-4 mt-3 p-4 sm:mx-5">
         <div class="flex items-center justify-between">
           <span class="section-label">掉落 / 解锁内容</span>
           <span class="font-mono text-[10px] text-zinc-500">
@@ -368,7 +504,7 @@ async function onCopyPath(): Promise<void> {
       </div>
 
       <!-- Rules & milestones -->
-      <div class="mx-4 mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5 sm:mx-5">
+      <div class="detail-card mx-4 mt-3 p-4 sm:mx-5">
         <span class="section-label">累计解锁规则</span>
         <ul class="mt-2 space-y-1.5 text-[11px] leading-relaxed text-zinc-400">
           <li v-for="(rule, index) in rewardSet.rules" :key="index" class="flex gap-2">
@@ -384,7 +520,7 @@ async function onCopyPath(): Promise<void> {
               class="absolute -left-[22px] top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border"
               :class="
                 count >= milestone.count
-                  ? 'border-accent bg-accent text-[#05070a] shadow-accent-sm'
+                  ? 'border-accent bg-accent on-accent shadow-accent-sm'
                   : 'border-white/15 bg-[#0c0c13] text-transparent'
               "
             >
@@ -403,7 +539,7 @@ async function onCopyPath(): Promise<void> {
       </div>
 
       <!-- Device block -->
-      <div class="mx-4 my-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 sm:mx-5">
+      <div class="detail-card mx-4 my-4 p-4 sm:mx-5">
         <div class="flex flex-wrap items-center gap-2">
           <HardDrive :size="14" class="text-accent" />
           <span class="text-xs font-semibold text-zinc-200">设备写入</span>
@@ -420,7 +556,7 @@ async function onCopyPath(): Promise<void> {
         </div>
 
         <!-- Target path -->
-        <div class="mt-2.5 rounded-xl border border-white/[0.06] bg-black/40 px-2.5 py-2">
+        <div class="mt-2.5 rounded-xl border border-white/[0.06] bg-black/25 px-2.5 py-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] uppercase tracking-wider text-zinc-500">目标路径</span>
             <button
@@ -571,7 +707,7 @@ async function onCopyPath(): Promise<void> {
           </div>
         </template>
 
-        <p class="mt-2.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-zinc-500">
+        <p class="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-zinc-500">
           <Info :size="11" class="mt-0.5 shrink-0" />
           <span>切卡提醒：切换卡片或模式前，请等待 Switch 完成写入及 Pixl.js 回写落盘，降低《斯普拉遁》《大乱斗》等写进度游戏的丢档风险。</span>
         </p>
@@ -581,5 +717,14 @@ async function onCopyPath(): Promise<void> {
         本工具为爱好者非官方作品，与任天堂无关。中文译名、掉落池与里程碑为本地展示玩法，仅供参考。
       </p>
     </template>
+
+    <!-- Fullscreen centered lightbox (Teleported to body) -->
+    <ImageLightbox
+      :open="lightboxOpen"
+      :amiibo="amiibo"
+      :view="viewMode"
+      @update:view="viewMode = $event"
+      @close="lightboxOpen = false"
+    />
   </aside>
 </template>

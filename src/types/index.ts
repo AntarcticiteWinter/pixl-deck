@@ -1,7 +1,18 @@
-export type ThemeKey = 'zelda' | 'splatoon' | 'acnh' | 'mario';
-export type RewardThemeKey = ThemeKey | 'generic';
+export type GameThemeKey = 'zelda' | 'splatoon' | 'acnh' | 'mario';
+export type ThemeKey = GameThemeKey | 'plain';
+export type RewardThemeKey = GameThemeKey | 'generic';
 export type DeviceMode = 'fixed' | 'temp';
 export type AmiiboSource = 'remote' | 'cache' | 'fallback' | 'extra' | 'custom';
+
+export type AmiiboSortKey =
+  | 'recommended'
+  | 'release_desc'
+  | 'release_asc'
+  | 'swipes_desc'
+  | 'bound_first'
+  | 'favorite_first'
+  | 'name_asc'
+  | 'id_asc';
 
 export interface AmiiboRaw {
   amiiboSeries?: string;
@@ -111,8 +122,8 @@ export interface RewardsData {
   note: string;
   disclaimer?: string;
   unlockTypes?: Record<UnlockType, string>;
-  themes: Record<ThemeKey, RewardThemeConfig>;
-  rewards: Record<ThemeKey, RewardSet>;
+  themes: Record<GameThemeKey, RewardThemeConfig>;
+  rewards: Record<GameThemeKey, RewardSet>;
   /** Per-card overrides merged on top of the theme reward set (keyed by normalizeAmiiboId). */
   cardRewards?: Record<string, Partial<RewardSet>>;
   genericRewards: RewardSet;

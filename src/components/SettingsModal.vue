@@ -218,7 +218,7 @@ async function onClearCache(): Promise<void> {
       <section class="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-[11px] leading-relaxed text-zinc-500">
         <h4 class="text-sm font-semibold text-zinc-100">关于与来源</h4>
         <p class="mt-1.5">
-          PixlDeck（像素卡组）是爱好者非官方工具，与任天堂无关。协议实现基于
+          PixlDeck 是爱好者非官方工具，与任天堂无关。协议实现基于
           <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://github.com/solosky/pixl.js" target="_blank" rel="noopener noreferrer">pixl.js <ExternalLink :size="10" /></a>
           源码核查；BLE 传输与 MTU 探测部分改编自
           <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://github.com/tasken/Mochi" target="_blank" rel="noopener noreferrer">Mochi（MIT）<ExternalLink :size="10" /></a>，

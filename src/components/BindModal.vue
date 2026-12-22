@@ -358,7 +358,7 @@ function close(): void {
             type="button"
             role="tab"
             class="flex-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
-            :class="tab === 'local' ? 'bg-accent text-[#05070a]' : 'text-zinc-400 hover:text-zinc-100'"
+            :class="tab === 'local' ? 'bg-accent on-accent' : 'text-zinc-400 hover:text-zinc-100'"
             :aria-selected="tab === 'local'"
             @click="tab = 'local'; existsBlocked = null"
           >
@@ -368,7 +368,7 @@ function close(): void {
             type="button"
             role="tab"
             class="flex-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition"
-            :class="tab === 'device' ? 'bg-accent text-[#05070a]' : 'text-zinc-400 hover:text-zinc-100'"
+            :class="tab === 'device' ? 'bg-accent on-accent' : 'text-zinc-400 hover:text-zinc-100'"
             :aria-selected="tab === 'device'"
             @click="tab = 'device'; existsBlocked = null"
           >

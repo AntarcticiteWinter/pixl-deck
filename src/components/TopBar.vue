@@ -6,13 +6,17 @@ import {
   Bluetooth,
   FlaskConical,
   Loader2,
+  Moon,
   Search,
   Settings,
   ShieldCheck,
   Sparkles,
+  Sun,
   Unplug,
 } from 'lucide-vue-next';
+import type { Component } from 'vue';
 import type { ThemeKey } from '../types';
+import type { DisplayMode } from '../types/settings';
 import { settings, updateSettings } from '../stores/settings';
 import {
   connectDemo,
@@ -34,6 +38,12 @@ const THEME_OPTIONS: Array<{ key: ThemeKey; label: string; glyph: string }> = [
   { key: 'splatoon', label: '斯普拉遁', glyph: '喷' },
   { key: 'acnh', label: '动物森友会', glyph: '森' },
   { key: 'mario', label: '超级马力欧', glyph: '马' },
+  { key: 'plain', label: '素色经典（纯色）', glyph: '素' },
+];
+
+const MODE_OPTIONS: Array<{ key: DisplayMode; label: string; title: string; icon: Component }> = [
+  { key: 'dark', label: '深色', title: '深色展柜', icon: Moon },
+  { key: 'light', label: '亮色', title: '亮色明快', icon: Sun },
 ];
 
 const isConnected = computed(() => deviceState.status === 'connected');
@@ -86,7 +96,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 border-b border-white/[0.06] bg-[#050507]/82 backdrop-blur-xl">
+  <header class="topbar-glass sticky top-0 z-30 border-b backdrop-blur-xl">
     <div class="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5">
       <!-- Brand -->
       <div class="flex min-w-0 items-center gap-2.5">
@@ -100,7 +110,6 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
         <div class="leading-none">
           <div class="flex items-baseline gap-1.5">
             <span class="text-[17px] font-extrabold tracking-tight text-white">PixlDeck</span>
-            <span class="hidden text-[10px] font-medium tracking-[0.22em] text-accent/80 sm:inline">像素卡组</span>
           </div>
           <p class="mt-1 hidden text-[10px] text-zinc-500 md:block">Amiibo 图鉴 · Pixl.js (OLED) Web Bluetooth 遥控台</p>
         </div>
@@ -163,9 +172,9 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           <button
             type="button"
             class="inline-flex items-center gap-1 rounded-[10px] px-2 py-1.5 text-xs font-medium transition sm:px-2.5"
-            :class="deviceState.mode === 'fixed' ? 'bg-accent text-[#05070a] shadow-accent-sm' : 'text-zinc-400 hover:text-zinc-100'"
+            :class="deviceState.mode === 'fixed' ? 'bg-accent on-accent shadow-accent-sm' : 'text-zinc-400 hover:text-zinc-100'"
             :disabled="deviceState.busy || isConnecting"
-            :title="'固定卡：${DRIVE}/Fixed/<key>.bin，已存在绝不覆盖'"
+            title="固定卡：${DRIVE}/Fixed/<key>.bin，已存在绝不覆盖"
             @click="onModeClick('fixed')"
           >
             <ShieldCheck :size="14" />
@@ -174,7 +183,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           <button
             type="button"
             class="inline-flex items-center gap-1 rounded-[10px] px-2 py-1.5 text-xs font-medium transition sm:px-2.5"
-            :class="deviceState.mode === 'temp' ? 'bg-accent text-[#05070a] shadow-accent-sm' : 'text-zinc-400 hover:text-zinc-100'"
+            :class="deviceState.mode === 'temp' ? 'bg-accent on-accent shadow-accent-sm' : 'text-zinc-400 hover:text-zinc-100'"
             :disabled="deviceState.busy || isConnecting"
             title="临时新卡：仅操作根目录 _temp_spin.bin，不触碰 Fixed"
             @click="onModeClick('temp')"
@@ -199,6 +208,24 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
             @click="updateSettings({ theme: theme.key })"
           >
             {{ theme.glyph }}
+          </button>
+        </div>
+
+        <!-- Dark / Light display mode toggle -->
+        <div class="mode-toggle flex items-center gap-0.5 rounded-xl border p-0.5" role="group" aria-label="深色 / 亮色模式">
+          <button
+            v-for="m in MODE_OPTIONS"
+            :key="m.key"
+            type="button"
+            class="mode-btn inline-flex items-center gap-1 rounded-[10px] px-2 py-1.5 text-[11px] font-semibold"
+            :class="{ 'is-active': settings.mode === m.key }"
+            :aria-pressed="settings.mode === m.key"
+            :aria-label="`切换到${m.title}模式`"
+            :title="`${m.title}（Dark / Light）`"
+            @click="updateSettings({ mode: m.key })"
+          >
+            <component :is="m.icon" :size="13" />
+            <span class="hidden lg:inline">{{ m.label }}</span>
           </button>
         </div>
 
