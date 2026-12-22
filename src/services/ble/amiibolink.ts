@@ -266,7 +266,7 @@ export async function decodeV2Packet(raw: Uint8Array): Promise<Uint8Array> {
 /* ------------------------------ version info ----------------------------- */
 
 export function totalVersionReplyLengthV1(buf: Uint8Array): number | null {
-  if (buf.length < 3 || buf[0] !== 0xa2 || buf[1] !== 0xb2) return null;
+  if (!isVersionReplyMagic(buf)) return null;
   const strLen = buf[2];
   if (strLen < 1 || strLen > 20) return null;
   // [cmd(2)][len(1)][fw][1][mode][1][id4][1] = 11 + len
@@ -274,7 +274,7 @@ export function totalVersionReplyLengthV1(buf: Uint8Array): number | null {
 }
 
 export function parseLinkVersionReply(plain: Uint8Array, protocol: AmiibolinkProtocolVersion): AmiibolinkDeviceInfo {
-  if (plain.length < 12 || plain[0] !== 0xa2 || plain[1] !== 0xb2) {
+  if (plain.length < 12 || !isVersionReplyMagic(plain)) {
     throw new AmiibolinkProtocolError(`不是 AmiiboLink 版本响应：${toHex(plain.slice(0, 4))}`);
   }
   const strLen = plain[2];
@@ -310,12 +310,26 @@ const EXPECT = {
   commit: Uint8Array.of(0xdd, 0xcc),
 } as const;
 
-function matchesPrefix(reply: Uint8Array, expected: Uint8Array): boolean {
-  if (reply.length < expected.length) return false;
-  for (let i = 0; i < expected.length; i += 1) {
+/**
+ * Device replies echo the request command u16. Real hardware (fw 1.2.1.x, 2024+) replies
+ * with the byte-swapped u16 (sent `a2 b2`, replied `b2 a2`), while the reference source
+ * and docs show the in-order echo — accept both orders.
+ */
+function matchesReplyEcho(reply: Uint8Array, expected: Uint8Array): boolean {
+  if (reply.length < expected.length || expected.length < 2) return false;
+  const inOrder = reply[0] === expected[0] && reply[1] === expected[1];
+  const swapped = reply[0] === expected[1] && reply[1] === expected[0];
+  if (!inOrder && !swapped) return false;
+  for (let i = 2; i < expected.length; i += 1) {
     if (reply[i] !== expected[i]) return false;
   }
   return true;
+}
+
+function isVersionReplyMagic(p: Uint8Array): boolean {
+  return (
+    p.length >= 2 && ((p[0] === 0xa2 && p[1] === 0xb2) || (p[0] === 0xb2 && p[1] === 0xa2))
+  );
 }
 
 /** Formats the 7-byte NTAG UID at the start of a 540B amiibo dump. */
@@ -358,12 +372,12 @@ export class AmiibolinkWriter {
         await delay(400);
         raw = await this.exchange(LINK_GET_INFO);
       }
-      if (raw.length >= 2 && raw[0] === 0xa2 && raw[1] === 0xb2) {
+      if (raw.length >= 2 && isVersionReplyMagic(raw)) {
         this.protocol = 1;
         return parseLinkVersionReply(raw, 1);
       }
       if (raw.length >= 20) {
-        const plain = await this.decodeV2Reply(raw, '获取版本信息', (p) => p.length >= 2 && p[0] === 0xa2 && p[1] === 0xb2);
+        const plain = await this.decodeV2Reply(raw, '获取版本信息', isVersionReplyMagic);
         this.protocol = 2;
         return parseLinkVersionReply(plain, 2);
       }
@@ -438,11 +452,11 @@ export class AmiibolinkWriter {
     const raw = await this.exchange(packet);
     const reply =
       this.protocol === 2
-        ? await this.decodeV2Reply(raw, label, (p) => matchesPrefix(p, expected))
+        ? await this.decodeV2Reply(raw, label, (p) => matchesReplyEcho(p, expected))
         : raw;
-    if (!matchesPrefix(reply, expected)) {
+    if (!matchesReplyEcho(reply, expected)) {
       throw new AmiibolinkProtocolError(
-        `${label} 响应异常：期望 ${toHex(expected)}，实际 ${toHex(reply.slice(0, 4))}`,
+        `${label} 响应异常：期望 ${toHex(expected)}（或字节序交换），实际 ${toHex(reply.slice(0, 4))}`,
       );
     }
     return reply;

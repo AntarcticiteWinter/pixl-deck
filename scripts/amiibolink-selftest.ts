@@ -18,6 +18,7 @@ import {
   AmiibolinkWriter,
   buildLinkDataCommand,
   decodeV2Packet,
+  decodeV2PacketWith,
   encodeV2Packet,
   formatDumpUid,
   pad16Zeros,
@@ -126,8 +127,9 @@ class FakeAmiibolinkDevice {
     switch (cmd) {
       case 0xb2a2: {
         const fw = Buffer.from(this.firmware, 'ascii');
+        // Real firmware: buff_put_u16(0xA2B2) writes the u16 little-endian => bytes `b2 a2`.
         const out = Buffer.concat([
-          Buffer.from([0xa2, 0xb2, fw.length]),
+          Buffer.from([0xb2, 0xa2, fw.length]),
           fw,
           Buffer.from([1, this.mode, 4, 1, 2, 3, 4, 0]),
         ]);
@@ -185,10 +187,30 @@ async function main(): Promise<void> {
 
   /* ---------------- version reply parsing ---------------- */
   const fw = Buffer.from('0.0.4', 'ascii');
+  // In-order echo (as documented in some revisions) ...
   const v1Reply = new Uint8Array(Buffer.concat([Buffer.from([0xa2, 0xb2, fw.length]), fw, Buffer.from([1, 3, 4, 1, 2, 3, 4, 0])]));
   assert.equal(totalVersionReplyLengthV1(v1Reply), v1Reply.length);
   const infoV1 = parseLinkVersionReply(v1Reply, 1);
   assert.deepEqual(infoV1, { protocol: 1, firmware: '0.0.4', mode: 3, deviceId: '01:02:03:04' });
+  // ... and the swapped LE echo that real hardware (fw 1.2.1.x) actually sends.
+  const v1ReplySwapped = new Uint8Array(Buffer.concat([Buffer.from([0xb2, 0xa2, fw.length]), fw, Buffer.from([1, 3, 4, 1, 2, 3, 4, 0])]));
+  assert.equal(totalVersionReplyLengthV1(v1ReplySwapped), v1ReplySwapped.length);
+  assert.equal(parseLinkVersionReply(v1ReplySwapped, 1).firmware, '0.0.4');
+
+  /* ---------------- real-device regression vectors (user fw 1.2.1.33, 2026-12-22) ---------------- */
+  // Captured V2 reply to the a2 b2 probe in "V2(最新版本)" mode: 36B link_data_t.
+  {
+    const hex =
+      '00 00 20 13 5e 5f 46 ee e9 00 02 c0 4a 9d 0a 5e 89 1e cf b0 7c f8 73 c8 af 81 9f 28 29 92 dd 68 eb e5 9f 86';
+    const raw = new Uint8Array(hex.split(' ').map((h) => parseInt(h, 16)));
+    assert.equal(raw.length, 36);
+    assert.deepEqual([...raw.slice(0, 4)], [0x00, 0x00, 0x20, 0x13]);
+    const plain = await decodeV2PacketWith(raw, 'header');
+    assert.deepEqual([...plain.slice(0, 2)], [0xb2, 0xa2], 'real fw replies with swapped LE echo magic');
+    const info = parseLinkVersionReply(plain, 2);
+    assert.equal(info.protocol, 2);
+    assert.equal(info.firmware, '1.2.1.33');
+  }
 
   /* ---------------- V2 crypto: WebCrypto CBC-per-block == OpenSSL AES-ECB ---------------- */
   const plainProbe = Uint8Array.of(0xa1, 0xb1, AMIIBOLINK_MODE.READ_WRITE);

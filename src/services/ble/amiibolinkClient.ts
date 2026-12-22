@@ -8,6 +8,7 @@ import {
   AmiibolinkTransportError,
   AmiibolinkWriter,
   type AmiibolinkDeviceInfo,
+  totalVersionReplyLengthV1,
 } from './amiibolink';
 import { NUS_RX_CHAR_UUID, NUS_SERVICE_UUID, NUS_TX_CHAR_UUID } from './protocol';
 import { SerialMutex } from './mutex';
@@ -287,29 +288,21 @@ export class AmiibolinkBleClient implements DirectLinkClient {
   private completeLength(): number | null {
     const buf = this.rxBuf;
     if (this.replyMode === 'sniff') {
-      // V2: the full 36-byte link_data_t (header data_len may be 16 or 32 inside it).
+      // Real firmware echoes the command u16 little-endian, so the plaintext V1 version
+      // reply starts with the byte-swapped magic `b2 a2` (totalVersionReplyLengthV1
+      // accepts both orders). V1 replies are at most 11+20 = 31 bytes, so any sniffed
+      // buffer reaching V2_REPLY_BYTES can only be a V2 link_data_t packet.
       if (buf.length >= V2_REPLY_BYTES) {
-        const looksV1 =
-          buf[0] === 0xa2 &&
-          buf[1] === 0xb2 &&
-          buf.length >= 3 &&
-          buf[2] >= 1 &&
-          buf[2] <= 20 &&
-          buf.length >= 11 + buf[2];
+        const v1Len = totalVersionReplyLengthV1(buf);
+        const looksV1 = v1Len !== null && v1Len < V2_REPLY_BYTES;
         this.replyMode = looksV1 ? 'v1' : 'v2';
-        if (looksV1) return 11 + buf[2];
+        if (looksV1 && v1Len !== null) return v1Len;
         return V2_REPLY_BYTES;
       }
-      // V1 version reply before reaching 36 bytes: [a2 b2][len][fw...].
-      if (buf.length >= 3 && buf[0] === 0xa2 && buf[1] === 0xb2) {
-        const len = buf[2];
-        if (len >= 1 && len <= 20) {
-          const total = 11 + len;
-          if (buf.length >= total) {
-            this.replyMode = 'v1';
-            return total;
-          }
-        }
+      const v1Len = totalVersionReplyLengthV1(buf);
+      if (v1Len !== null && buf.length >= v1Len) {
+        this.replyMode = 'v1';
+        return v1Len;
       }
       return null;
     }
