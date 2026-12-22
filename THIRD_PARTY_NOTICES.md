@@ -15,7 +15,7 @@ replaces, restricts, or modifies those third-party license terms. The curated Ch
 content in `src/data/rewards_zh.json` is additionally provided under CC BY-NC-SA 4.0
 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
-Required Notice: Copyright 2026 ACY-CAT (https://github.com/ACY-CAT/pixl-deck)
+Required Notice: Copyright 2026 AntarcticiteWinter (https://github.com/AntarcticiteWinter/pixl-deck)
 
 ## Mochi (MochiNest)
 

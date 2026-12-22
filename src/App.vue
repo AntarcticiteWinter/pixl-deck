@@ -572,7 +572,7 @@ onMounted(() => {
       </main>
 
       <footer class="relative z-10 px-4 pb-6 pt-1 text-center text-[10px] leading-relaxed text-zinc-600">
-        © 2026 ACY-CAT · 非商业项目（<a
+        © 2026 AntarcticiteWinter · 非商业项目（<a
           href="https://polyformproject.org/licenses/noncommercial/1.0.0"
           target="_blank"
           rel="noopener noreferrer"

@@ -239,12 +239,12 @@ async function onClearCache(): Promise<void> {
           <span class="text-zinc-300">访问环境：</span>WebCrypto（本地签发新卡）与 Web Bluetooth 均要求 <span class="text-zinc-300">HTTPS（如 GitHub Pages）或 localhost</span> 安全上下文；在局域网 <span class="font-mono text-zinc-400">http://192.168.x.x</span> 等地址打开会提示不可用。桌面端请使用 Chrome / Edge，并可通过地址栏「安装 PixlDeck」安装为 PWA 独立应用。
         </p>
         <p class="mt-1.5">v1.2.0 · 纯静态前端，无后端、无账号、无遥测；图鉴缓存、自定义卡、绑定与计数均保存在当前浏览器 IndexedDB。</p>
-        <p class="mt-2 border-t border-white/[0.06] pt-2 text-zinc-300">© 2026 ACY-CAT · 非商业项目（PolyForm Noncommercial 1.0.0）</p>
+        <p class="mt-2 border-t border-white/[0.06] pt-2 text-zinc-300">© 2026 AntarcticiteWinter · 非商业项目（PolyForm Noncommercial 1.0.0）</p>
         <p class="mt-1">
           原创代码与整体作品采用
           <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener noreferrer">PolyForm Noncommercial 1.0.0 <ExternalLink :size="10" /></a>
           （见仓库 <span class="font-mono text-zinc-400">LICENSE</span>）：非商业个人学习 / 自用免费，禁止未经授权商业使用；如需商业授权请通过
-          <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://github.com/ACY-CAT" target="_blank" rel="noopener noreferrer">GitHub <ExternalLink :size="10" /></a>
+          <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://github.com/AntarcticiteWinter" target="_blank" rel="noopener noreferrer">GitHub <ExternalLink :size="10" /></a>
           联系作者。第三方组件（Mochi / maboii.js 等）仍按原 MIT 协议授权；
           <span class="font-mono text-zinc-400">rewards_zh.json</span> 中文整理内容另适用
           <a class="inline-flex items-center gap-0.5 text-accent hover:underline" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0 <ExternalLink :size="10" /></a>。

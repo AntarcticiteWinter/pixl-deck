@@ -179,8 +179,8 @@ LICENSE                              PolyForm Noncommercial License 1.0.0 官方
 
 ## License
 
-- **PixlDeck 原创代码与整体作品**：采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（官方全文：https://polyformproject.org/licenses/noncommercial/1.0.0 ；文件末尾附 `Required Notice: Copyright 2026 ACY-CAT (https://github.com/ACY-CAT/pixl-deck)`）。
-- **非商业个人学习 / 自用免费**；**禁止未经授权的商业使用**（包括但不限于销售、付费分发、将本作品集成进商业产品或商业服务等）。**如需商业授权，请通过 GitHub（https://github.com/ACY-CAT）联系 ACY-CAT。** 本许可证不属于 OSI 认可的开源许可证。
+- **PixlDeck 原创代码与整体作品**：采用 [PolyForm Noncommercial License 1.0.0](./LICENSE)（官方全文：https://polyformproject.org/licenses/noncommercial/1.0.0 ；文件末尾附 `Required Notice: Copyright 2026 AntarcticiteWinter (https://github.com/AntarcticiteWinter/pixl-deck)`）。
+- **非商业个人学习 / 自用免费**；**禁止未经授权的商业使用**（包括但不限于销售、付费分发、将本作品集成进商业产品或商业服务等）。**如需商业授权，请通过 GitHub（https://github.com/AntarcticiteWinter）联系 AntarcticiteWinter。** 本许可证不属于 OSI 认可的开源许可证。
 - **第三方组件仍按原协议授权**：Mochi、maboii.js、amiitool 组件等为 MIT 协议（完整声明见 `THIRD_PARTY_NOTICES.md`）；npm 依赖各自遵循原有许可证（如 Vue / Vite / Tailwind 等为 MIT）。PolyForm 非商业条款不改变、不限制第三方组件依其原许可证享有的权利。本项目的协议实现仅参考 pixl.js 的协议规格独立编写，未复制其 GPL-2.0 源码。
 - **中文整理内容**：`src/data/rewards_zh.json` 中的中文译名、机制整理与奖励数据另适用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)（署名-非商业性使用-相同方式共享）。
 - 本工具为爱好者非官方作品，**与任天堂无关**，不提供、不托管、不外链任何 `.bin` 卡片转储与 `key_retail.bin`；Amiibo 为任天堂商标。本许可证不授予任何任天堂知识产权或商标的使用权。
