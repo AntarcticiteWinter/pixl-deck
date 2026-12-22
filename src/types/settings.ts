@@ -16,4 +16,6 @@ export interface SettingsState {
   demoMode: boolean;
   /** 可选：是否将用户导入的 key_retail.bin 持久化到 IndexedDB（默认仅内存） */
   keyRetailPersist: boolean;
+  /** Whether the first-run guide (AmiiboLink mode setup + usage) has been dismissed. */
+  guideSeen: boolean;
 }

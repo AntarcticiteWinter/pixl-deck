@@ -13,6 +13,8 @@ import GuidanceModal from './components/GuidanceModal.vue';
 import CustomCardModal from './components/CustomCardModal.vue';
 import ClaimModal, { type ClaimOutcome } from './components/ClaimModal.vue';
 import BatchWriteModal from './components/BatchWriteModal.vue';
+import UseCardModal from './components/UseCardModal.vue';
+import OnboardingGuideModal from './components/OnboardingGuideModal.vue';
 import Toasts from './components/Toasts.vue';
 import type { Amiibo, DeviceMode } from './types';
 import type { TempWriteResult, UploadFixedResult } from './services/ble/library';
@@ -39,6 +41,14 @@ import { getCryptoSupport } from './services/amiibo/keyGenerator';
 
 const items = computed(() => catalogState.items);
 
+/** Keys present on the connected device anywhere: Fixed bindings + inventory scan results. */
+const ownedKeys = computed(
+  () => new Set<string>([...Object.keys(progressState.bindings), ...Object.keys(deviceState.deviceCards)]),
+);
+function isOwned(key: string): boolean {
+  return ownedKeys.value.has(key);
+}
+
 const search = ref('');
 const seriesFilter = ref('all');
 const gameFilter = ref('all');
@@ -56,6 +66,9 @@ const settingsOpen = ref(false);
 const backupOpen = ref(false);
 const customModalOpen = ref(false);
 const claimModalOpen = ref(false);
+const useCardOpen = ref(false);
+const guideOpen = ref(false);
+const guideFirstRun = ref(false);
 
 /* ------------------------------ batch selection --------------------------- */
 const batchMode = ref(false);
@@ -64,12 +77,12 @@ const selectedBatchKeys = ref<Set<string>>(new Set());
 const QUICK_SERIES_ORDER = ['Legend Of Zelda', 'Splatoon', 'Animal Crossing', 'Super Smash Bros.', 'Super Mario Bros.', 'Super Mario'];
 
 const batchCards = computed(() => items.value.filter((item) => selectedBatchKeys.value.has(item.key)));
-const unownedFiltered = computed(() => filtered.value.filter((a) => !progressState.bindings[a.key]));
+const unownedFiltered = computed(() => filtered.value.filter((a) => !isOwned(a.key)));
 const unownedFilteredCount = computed(() => unownedFiltered.value.length);
 const quickSeries = computed(() => {
   const counts = new Map<string, number>();
   for (const a of items.value) {
-    if (progressState.bindings[a.key]) continue;
+    if (isOwned(a.key)) continue;
     counts.set(a.amiiboSeries, (counts.get(a.amiiboSeries) ?? 0) + 1);
   }
   const out: Array<{ value: string; label: string; count: number }> = [];
@@ -92,7 +105,7 @@ function toggleBatchMode(): void {
 }
 
 function toggleCheck(amiibo: Amiibo): void {
-  if (progressState.bindings[amiibo.key]) return;
+  if (isOwned(amiibo.key)) return;
   const next = new Set(selectedBatchKeys.value);
   if (next.has(amiibo.key)) next.delete(amiibo.key);
   else next.add(amiibo.key);
@@ -112,7 +125,7 @@ function selectUnownedBySeries(series: string): void {
   const next = new Set(selectedBatchKeys.value);
   let added = 0;
   for (const a of items.value) {
-    if (a.amiiboSeries !== series || progressState.bindings[a.key]) continue;
+    if (a.amiiboSeries !== series || isOwned(a.key)) continue;
     if (!next.has(a.key)) {
       next.add(a.key);
       added += 1;
@@ -151,13 +164,13 @@ function onBatchDone(_result: BatchRunResult): void {
   // the modal keeps its own snapshot for "retry failed" / "resume remaining".
 }
 
-// Prune cards that became bound (after batch / single bind / reconcile) from the selection.
+// Prune cards that became owned (Fixed binding / inventory / batch) from the selection.
 watch(
-  () => Object.keys(progressState.bindings),
+  () => [...Object.keys(progressState.bindings), ...Object.keys(deviceState.deviceCards)],
   (keys) => {
     if (selectedBatchKeys.value.size === 0) return;
-    const bound = new Set(keys);
-    const next = new Set([...selectedBatchKeys.value].filter((key) => !bound.has(key)));
+    const owned = new Set(keys);
+    const next = new Set([...selectedBatchKeys.value].filter((key) => !owned.has(key)));
     if (next.size !== selectedBatchKeys.value.size) selectedBatchKeys.value = next;
   },
 );
@@ -204,9 +217,11 @@ const filtered = computed(() => {
     if (seriesFilter.value !== 'all' && a.amiiboSeries !== seriesFilter.value) return false;
     if (gameFilter.value !== 'all' && a.gameSeries !== gameFilter.value) return false;
     const bound = Boolean(progressState.bindings[a.key]);
+    const owned = isOwned(a.key);
     const favorite = Boolean(progressState.progress[a.key]?.favorite);
     if (status === 'bound' && !bound) return false;
-    if (status === 'unbound' && bound) return false;
+    if (status === 'owned' && !owned) return false;
+    if (status === 'unbound' && owned) return false;
     if (status === 'favorite' && !favorite) return false;
     if (status === 'custom' && a.source !== 'custom') return false;
     if (q) {
@@ -249,6 +264,11 @@ function loadMore(): void {
 
 /* ------------------------------ selection etc. ---------------------------- */
 
+function openUseCard(card: Amiibo | null = selected.value): void {
+  if (card && selectedKey.value !== card.key) selectedKey.value = card.key;
+  useCardOpen.value = true;
+}
+
 function onSelect(amiibo: Amiibo): void {
   const changed = selectedKey.value !== amiibo.key;
   selectedKey.value = amiibo.key;
@@ -258,6 +278,39 @@ function onSelect(amiibo: Amiibo): void {
   if (changed && settings.autoIncrementOnSelect) {
     void incrementCount(amiibo.key);
   }
+  // Clicking a card opens the clear "use this card" dialog (direct push / fixed / temp + steps).
+  useCardOpen.value = true;
+}
+
+function onUseModalBind(card: Amiibo, mode: DeviceMode): void {
+  useCardOpen.value = false;
+  openBind(card, mode);
+}
+
+function onUseModalUseFixed(card: Amiibo): void {
+  useCardOpen.value = false;
+  void onUseFixed(card);
+}
+
+function openGuide(firstRun = false): void {
+  guideFirstRun.value = firstRun;
+  guideOpen.value = true;
+}
+
+function closeGuide(): void {
+  guideOpen.value = false;
+  guideFirstRun.value = false;
+  if (!settings.guideSeen) updateSettings({ guideSeen: true });
+}
+
+function onUseModalOpenGuide(): void {
+  useCardOpen.value = false;
+  openGuide(false);
+}
+
+function onSettingsOpenGuide(): void {
+  settingsOpen.value = false;
+  openGuide(false);
 }
 
 function onToggleFavorite(amiibo: Amiibo): void {
@@ -473,6 +526,12 @@ function onClaimDone(payload: { card: Amiibo; outcome: ClaimOutcome; path?: stri
 
 onMounted(() => {
   void initCatalog();
+  // First visit: explain the AmiiboLink setup + usage steps before anything else gets confusing.
+  if (!settings.guideSeen) {
+    window.setTimeout(() => {
+      if (!settings.guideSeen && !useCardOpen.value) openGuide(true);
+    }, 550);
+  }
   const cryptoSupport = getCryptoSupport();
   if (!cryptoSupport.ok) {
     pushToast('warning', '当前为非安全上下文', cryptoSupport.reason, 10000);
@@ -498,6 +557,8 @@ onMounted(() => {
         @open-settings="settingsOpen = true"
         @open-backup="backupOpen = true"
         @open-claim="openClaimModal"
+        @open-direct="openUseCard(selected)"
+        @open-guide="openGuide(false)"
       />
 
       <main class="mx-auto w-full max-w-[1680px] px-3 pt-4 sm:px-5" :class="batchMode ? 'pb-44' : 'pb-24'">
@@ -542,6 +603,7 @@ onMounted(() => {
                 :amiibo="item"
                 :selected="selectedKey === item.key"
                 :bound="Boolean(progressState.bindings[item.key])"
+                :owned="Boolean(deviceState.deviceCards[item.key])"
                 :favorite="Boolean(progressState.progress[item.key]?.favorite)"
                 :count="progressState.progress[item.key]?.count ?? 0"
                 :batch-mode="batchMode"
@@ -581,6 +643,7 @@ onMounted(() => {
                 @use-fixed="onUseFixed"
                 @generate-fixed="onGenerateFixed"
                 @generate-temp="onGenerateTemp"
+                @direct-push="openUseCard($event)"
               />
             </div>
           </aside>
@@ -619,12 +682,13 @@ onMounted(() => {
             @use-fixed="onUseFixed"
             @generate-fixed="onGenerateFixed"
             @generate-temp="onGenerateTemp"
+            @direct-push="openUseCard($event)"
           />
         </div>
       </Transition>
 
       <!-- Modals -->
-      <SettingsModal :open="settingsOpen" @close="settingsOpen = false" />
+      <SettingsModal :open="settingsOpen" @close="settingsOpen = false" @open-guide="onSettingsOpenGuide" />
       <BackupModal :open="backupOpen" @close="backupOpen = false" />
       <BindModal
         :open="bindModal.open"
@@ -679,6 +743,16 @@ onMounted(() => {
       </Transition>
 
       <BatchWriteModal :open="batchModalOpen" :cards="batchCards" @close="batchModalOpen = false" @done="onBatchDone" />
+
+      <UseCardModal
+        :open="useCardOpen"
+        :card="selected"
+        @close="useCardOpen = false"
+        @bind="onUseModalBind"
+        @use-fixed="onUseModalUseFixed"
+        @open-guide="onUseModalOpenGuide"
+      />
+      <OnboardingGuideModal :open="guideOpen" :first-run="guideFirstRun" @close="closeGuide" />
 
       <Toasts />
     </div>

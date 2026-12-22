@@ -38,6 +38,7 @@ function loadSettings(): SettingsState {
     autoIncrementOnSelect: false,
     demoMode: false,
     keyRetailPersist: false,
+    guideSeen: false,
   };
   if (typeof localStorage === 'undefined') return fallback;
   try {
@@ -52,6 +53,7 @@ function loadSettings(): SettingsState {
       autoIncrementOnSelect: parsed.autoIncrementOnSelect === true,
       demoMode: parsed.demoMode === true,
       keyRetailPersist: parsed.keyRetailPersist === true,
+      guideSeen: parsed.guideSeen === true,
     };
   } catch {
     return fallback;

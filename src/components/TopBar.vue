@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Archive,
   Bluetooth,
+  CircleHelp,
   FlaskConical,
   Loader2,
   Moon,
@@ -13,6 +14,7 @@ import {
   Sparkles,
   Sun,
   Unplug,
+  Zap,
 } from 'lucide-vue-next';
 import type { Component } from 'vue';
 import type { ThemeKey } from '../types';
@@ -26,11 +28,14 @@ import {
   setMode,
 } from '../stores/device';
 import { pushToast } from '../stores/toasts';
+import { directState } from '../stores/direct';
 
 const emit = defineEmits<{
   (e: 'open-settings'): void;
   (e: 'open-backup'): void;
   (e: 'open-claim'): void;
+  (e: 'open-direct'): void;
+  (e: 'open-guide'): void;
 }>();
 
 const THEME_OPTIONS: Array<{ key: ThemeKey; label: string; glyph: string }> = [
@@ -48,20 +53,46 @@ const MODE_OPTIONS: Array<{ key: DisplayMode; label: string; title: string; icon
 
 const isConnected = computed(() => deviceState.status === 'connected');
 const isConnecting = computed(() => deviceState.status === 'connecting');
+const isDirectConnected = computed(() => directState.status === 'connected');
+const isDirectConnecting = computed(() => directState.status === 'connecting');
+const isDirectActive = computed(() => directState.status !== 'disconnected');
 
 const statusText = computed(() => {
+  if (directState.status === 'connecting') return '直刷连接中…';
+  if (isDirectConnected.value) return directState.kind === 'demo' ? '直刷已连接（Demo）' : '直刷已连接';
   if (deviceState.status === 'connecting') return '连接中…';
   if (deviceState.status === 'connected') return deviceState.adapterKind === 'demo' ? 'Demo 已连接' : '蓝牙已连接';
   return '未连接';
 });
 
+const statusSub = computed(() => {
+  if (isDirectConnected.value && directState.info) {
+    return `AmiiboLink V${directState.info.protocol} · ${directState.info.firmware}`;
+  }
+  if (isDirectConnecting.value) return '请选择 amiibolink 设备';
+  if (isConnected.value && deviceState.info) {
+    return `v${deviceState.info.version || '?'} · ${deviceState.drive?.label ?? '?'}: · ${deviceState.info.maxChunkSize}B`;
+  }
+  return isConnecting.value ? '请选择 Pixl.js 设备' : '桌面 Chrome / Edge';
+});
+
 const statusDotClass = computed(() => {
+  if (isDirectConnected.value) return 'bg-accent shadow-[0_0_10px_rgb(var(--accent-rgb))]';
+  if (directState.status === 'connecting') return 'bg-amber-300 animate-pulse';
   if (deviceState.status === 'connected') return 'bg-accent shadow-[0_0_10px_rgb(var(--accent-rgb))]';
   if (deviceState.status === 'connecting') return 'bg-amber-300 animate-pulse';
   return 'bg-zinc-600';
 });
 
 function onConnectClick(): void {
+  if (isDirectActive.value) {
+    pushToast(
+      'warning',
+      '请先断开 AmiiboLink 直刷',
+      '同一时间只能连接一个 BLE 通道：请打开顶栏「直刷」面板断开，再连接文件传输。',
+    );
+    return;
+  }
   // connectReal() invokes requestDevice synchronously before its first await, preserving the user gesture.
   if (deviceState.status === 'disconnected') {
     updateSettings({ demoMode: false });
@@ -77,6 +108,10 @@ function onConnectClick(): void {
 
 function onDemoClick(): void {
   if (isConnecting.value || deviceState.busy) return;
+  if (isDirectActive.value) {
+    pushToast('warning', '请先断开 AmiiboLink 直刷', '请先在「直刷」面板断开当前直刷连接，再切换到 Demo 文件传输模式。');
+    return;
+  }
   if (deviceState.status === 'connected') {
     if (deviceState.adapterKind === 'demo') {
       void disconnectDevice();
@@ -120,12 +155,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
         <span class="h-2 w-2 shrink-0 rounded-full" :class="statusDotClass" />
         <div class="leading-tight">
           <div class="text-xs font-medium text-zinc-200">{{ statusText }}</div>
-          <div v-if="isConnected && deviceState.info" class="font-mono text-[10px] text-zinc-500">
-            v{{ deviceState.info.version || '?' }} · {{ deviceState.drive?.label }}: · {{ deviceState.info.maxChunkSize }}B
-          </div>
-          <div v-else class="text-[10px] text-zinc-600">
-            {{ isConnecting ? '请选择 Pixl.js 设备' : '桌面 Chrome / Edge' }}
-          </div>
+          <div class="font-mono text-[10px] text-zinc-500">{{ statusSub }}</div>
         </div>
       </div>
 
@@ -144,6 +174,25 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           <Unplug v-else-if="isConnected" :size="15" />
           <Bluetooth v-else :size="15" />
           <span>{{ isConnected ? '断开' : isConnecting ? '连接中' : '蓝牙连接' }}</span>
+        </button>
+
+        <!-- AmiiboLink direct push / usage modal -->
+        <button
+          type="button"
+          class="btn text-xs sm:text-sm"
+          :class="
+            isDirectConnected
+              ? 'border border-accent/50 bg-accent/15 text-accent shadow-accent-sm'
+              : 'btn-soft'
+          "
+          :disabled="isConnecting || isDirectConnecting"
+          aria-label="AmiiboLink 直刷 / 使用说明"
+          title="AmiiboLink 直刷：让 Pixl.js 进入 AmiiboLink 应用后，网页点一下立即替换当前模拟卡（同时显示使用说明）"
+          @click="emit('open-direct')"
+        >
+          <Loader2 v-if="isDirectConnecting" :size="14" class="animate-spin" />
+          <Zap v-else :size="14" />
+          <span class="hidden md:inline">{{ isDirectConnected ? '直刷已连' : '直刷' }}</span>
         </button>
 
         <!-- Demo toggle -->
@@ -241,6 +290,17 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           <span class="md:hidden">认领</span>
         </button>
 
+        <!-- Guide -->
+        <button
+          type="button"
+          class="icon-btn"
+          title="使用指引：AmiiboLink 模式设置 / 直刷步骤 / 固定卡与临时卡说明"
+          aria-label="打开使用指引"
+          @click="emit('open-guide')"
+        >
+          <CircleHelp :size="17" />
+        </button>
+
         <!-- Backup / settings -->
         <button type="button" class="icon-btn" title="存档备份（单卡下载 / 批量 zip）" aria-label="打开备份弹窗" @click="emit('open-backup')">
           <Archive :size="17" />
@@ -275,6 +335,29 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           </div>
           <span v-if="deviceState.progress" class="shrink-0 font-mono text-[10px] text-accent/85">
             {{ deviceState.progress.done }} / {{ deviceState.progress.total }} B
+          </span>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- AmiiboLink direct push progress strip -->
+    <Transition name="fade">
+      <div v-if="directState.busy" class="border-t border-accent/15 bg-accent/[0.05] px-4 py-1.5">
+        <div class="mx-auto flex max-w-[1680px] items-center gap-3 text-[11px] text-accent">
+          <Loader2 :size="12" class="shrink-0 animate-spin" />
+          <span class="shrink-0 font-medium">{{ directState.busyLabel || '正在直刷…' }}</span>
+          <div v-if="directState.progress" class="min-w-0 flex-1">
+            <div class="h-1.5 overflow-hidden rounded-full bg-black/50">
+              <div
+                class="progress-stripe h-full rounded-full transition-[width] duration-150"
+                :style="{
+                  width: `${directState.progress.total > 0 ? Math.min(100, Math.round((directState.progress.sent / directState.progress.total) * 100)) : 0}%`,
+                }"
+              />
+            </div>
+          </div>
+          <span v-if="directState.progress" class="shrink-0 font-mono text-[10px] text-accent/85">
+            {{ directState.progress.sent }} / {{ directState.progress.total }} B
           </span>
         </div>
       </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Check, ShieldCheck, Star } from 'lucide-vue-next';
+import { Check, HardDrive, ShieldCheck, Star } from 'lucide-vue-next';
 import type { Amiibo } from '../types';
 import AmiiboImage from './AmiiboImage.vue';
 import { getZhName, getZhSeries } from '../services/rewards';
@@ -9,6 +9,8 @@ const props = defineProps<{
   amiibo: Amiibo;
   selected: boolean;
   bound: boolean;
+  /** Card exists on the device outside /Fixed (e.g. /amiibo/data built-in database or /amiibolink). */
+  owned: boolean;
   favorite: boolean;
   count: number;
   batchMode: boolean;
@@ -24,6 +26,7 @@ const emit = defineEmits<{
 const cardEl = ref<HTMLElement | null>(null);
 
 const zhName = computed(() => getZhName(props.amiibo));
+const isOwned = computed(() => props.bound || props.owned);
 const zhSeries = computed(() => getZhSeries(props.amiibo.amiiboSeries));
 const showSubName = computed(() => {
   const zh = zhName.value.trim().toLowerCase();
@@ -33,7 +36,7 @@ const showSubName = computed(() => {
 
 function onCardClick(): void {
   if (props.batchMode) {
-    if (!props.bound) emit('toggle-check', props.amiibo);
+    if (!isOwned.value) emit('toggle-check', props.amiibo);
     return;
   }
   emit('select', props.amiibo);
@@ -75,8 +78,8 @@ function onPointerLeave(): void {
     ref="cardEl"
     class="amiibo-card group relative"
     :class="{
-      'is-bound-dim': batchMode && bound,
-      'is-bound': batchMode && bound,
+      'is-bound-dim': batchMode && isOwned,
+      'is-bound': batchMode && isOwned,
       'is-selected': !batchMode && selected,
       'is-checked': batchMode && checked,
     }"
@@ -87,13 +90,13 @@ function onPointerLeave(): void {
       type="button"
       class="amiibo-card-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       :aria-pressed="batchMode ? checked : selected"
-      :disabled="batchMode && bound"
+      :disabled="batchMode && isOwned"
       :aria-label="
         batchMode
-          ? `${zhName}（${amiibo.name}）${bound ? '已存在，写入时自动跳过' : checked ? '已选择' : '未选择'}`
+          ? `${zhName}（${amiibo.name}）${isOwned ? '设备已有，写入时自动跳过' : checked ? '已选择' : '未选择'}`
           : `${zhName}（${amiibo.name}）`
       "
-      :title="batchMode && bound ? '已存在，写入时自动跳过' : undefined"
+      :title="batchMode && isOwned ? '设备上已有该卡，写入时自动跳过' : undefined"
       @click="onCardClick"
     >
       <div class="card-art-zone">
@@ -109,6 +112,10 @@ function onPointerLeave(): void {
             <ShieldCheck :size="10" />
             已存在 · 跳过
           </span>
+          <span v-else-if="owned" class="card-badge absolute left-2 top-2 z-[5]">
+            <HardDrive :size="10" />
+            设备已有 · 跳过
+          </span>
           <span v-else class="card-checkbox absolute left-2 top-2 z-[5]" :class="{ 'is-checked': checked }" aria-hidden="true">
             <Check :size="15" :stroke-width="3.2" />
           </span>
@@ -118,6 +125,14 @@ function onPointerLeave(): void {
           <span v-if="bound" class="card-badge card-badge-accent absolute left-2 top-2 z-[5]" title="已绑定为固定卡">
             <ShieldCheck :size="10" />
             固定
+          </span>
+          <span
+            v-else-if="owned"
+            class="card-badge absolute left-2 top-2 z-[5] border border-sky-400/30 bg-slate-950/75 text-sky-200"
+            title="设备上已有该卡（内置数据库 / AmiiboLink 等目录，不占用 Fixed 固定卡）"
+          >
+            <HardDrive :size="10" />
+            设备
           </span>
           <span
             v-if="count > 0"

@@ -142,6 +142,8 @@ export interface BatchRunOptions {
   onStartItem?: (card: BatchCardInput, index: number, total: number) => void;
   onItemDone?: (result: BatchItemResult, index: number, total: number) => void;
   onChunkProgress?: (written: number, total: number) => void;
+  /** Called after a card's 540B dump was generated and successfully written (for local cache). */
+  onCardDumpReady?: (key: string, bytes: Uint8Array) => void | Promise<void>;
   onWritten?: (result: BatchItemResult, binding: BindingRecord) => void | Promise<void>;
 }
 
@@ -235,6 +237,7 @@ export async function runBatchFixedWrite(
       item.status = 'written';
       item.size = result.binding.size;
       if (result.metaWarning) item.metaWarning = result.metaWarning;
+      await options.onCardDumpReady?.(card.key, generated.bytes);
       await options.onWritten?.(item, result.binding);
     } catch (err) {
       if (err instanceof FileExistsError) {

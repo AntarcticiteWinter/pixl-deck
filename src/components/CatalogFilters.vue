@@ -61,8 +61,9 @@ const sortHint = computed(() => AMIIBO_SORT_OPTIONS.find((opt) => opt.value === 
 
 const STATUS_OPTIONS: Option[] = [
   { value: 'all', label: '全部状态' },
-  { value: 'bound', label: '已绑定固定卡' },
-  { value: 'unbound', label: '未拥有 / 未绑定' },
+  { value: 'bound', label: '已绑定固定卡（Fixed）' },
+  { value: 'owned', label: '已拥有（设备上已有）' },
+  { value: 'unbound', label: '未拥有（设备上找不到）' },
   { value: 'favorite', label: '已收藏' },
   { value: 'custom', label: '我的自定义卡' },
 ];
@@ -105,7 +106,7 @@ const STATUS_OPTIONS: Option[] = [
             <option value="all">全部游戏</option>
             <option v-for="opt in gameOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
-          <select v-model="status" class="select-dark min-w-0 sm:w-32" aria-label="按绑定 / 收藏状态筛选">
+          <select v-model="status" class="select-dark min-w-0 sm:w-48" aria-label="按拥有 / 绑定 / 收藏状态筛选">
             <option v-for="opt in STATUS_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
           </select>
           <label class="relative min-w-0 sm:w-36" :title="sortHint">

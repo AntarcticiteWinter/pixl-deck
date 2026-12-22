@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Amiibo, BindingRecord, CatalogCacheRecord, ProgressRecord } from '../types';
+import type { Amiibo, BindingRecord, CatalogCacheRecord, DirectDumpRecord, ProgressRecord } from '../types';
 
 interface PixlDeckDB extends DBSchema {
   kv: {
@@ -19,10 +19,15 @@ interface PixlDeckDB extends DBSchema {
     key: string;
     value: Amiibo;
   };
+  /** 540B signed dumps for AmiiboLink direct push, cached per normalized card key. */
+  direct_dumps: {
+    key: string;
+    value: DirectDumpRecord;
+  };
 }
 
 const DB_NAME = 'pixldeck';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 let dbPromise: Promise<IDBPDatabase<PixlDeckDB>> | null = null;
 
@@ -35,6 +40,9 @@ function getDB(): Promise<IDBPDatabase<PixlDeckDB>> {
         if (!db.objectStoreNames.contains('progress')) db.createObjectStore('progress', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('custom_amiibos')) {
           db.createObjectStore('custom_amiibos', { keyPath: 'key' });
+        }
+        if (!db.objectStoreNames.contains('direct_dumps')) {
+          db.createObjectStore('direct_dumps', { keyPath: 'key' });
         }
       },
     });
@@ -215,4 +223,44 @@ export async function putCustomAmiibos(records: Amiibo[]): Promise<void> {
 export async function deleteCustomAmiibo(key: string): Promise<void> {
   const db = await getDB();
   await db.delete('custom_amiibos', key);
+}
+
+/* ------------------------------------------------------------------ */
+/* AmiiboLink direct-push dump cache (540B, local only)                */
+/* ------------------------------------------------------------------ */
+
+export async function getDirectDump(key: string): Promise<DirectDumpRecord | null> {
+  try {
+    const db = await getDB();
+    const record = await db.get('direct_dumps', key);
+    if (!record || !(record.bytes instanceof Uint8Array) || record.bytes.length !== 540) return null;
+    return record;
+  } catch (err) {
+    console.warn('[db] read direct dump failed', err);
+    return null;
+  }
+}
+
+export async function putDirectDump(record: DirectDumpRecord): Promise<void> {
+  const db = await getDB();
+  await db.put('direct_dumps', record);
+}
+
+export async function deleteDirectDump(key: string): Promise<void> {
+  try {
+    const db = await getDB();
+    await db.delete('direct_dumps', key);
+  } catch (err) {
+    console.warn('[db] delete direct dump failed', err);
+  }
+}
+
+export async function getAllDirectDumpKeys(): Promise<string[]> {
+  try {
+    const db = await getDB();
+    const keys = await db.getAllKeys('direct_dumps');
+    return keys.map((k) => String(k));
+  } catch {
+    return [];
+  }
 }

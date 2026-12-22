@@ -50,11 +50,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 
 ## pixl.js
 
-Protocol facts (UUIDs, frame layout, VFS command numbers, metadata TLV types, path limits) were
-verified against the firmware sources at https://github.com/solosky/pixl.js, which is licensed
-under GNU GPL v2.0. Only protocol specifications and observable behavior were referenced; the
-protocol client in this project was implemented independently in TypeScript, and no pixl.js
-source code is copied, adapted, or bundled in this project.
+Protocol facts (UUIDs, frame layout, VFS command numbers, metadata TLV types, path limits, the
+AmiiboLink V1/V2 framing and read-write slot `/amiibolink/99.bin`, and the built-in Amiibo
+Database slot folder `/amiibo/data/%02d.bin`) were verified against the firmware sources and
+public protocol documentation at https://github.com/solosky/pixl.js, which is licensed under GNU
+GPL v2.0. Only protocol specifications and observable behavior were referenced; the protocol
+clients in this project (`src/services/ble/pixlClient.ts`, `src/services/ble/amiibolink.ts`) were
+implemented independently in TypeScript, and no pixl.js source code is copied, adapted, or
+bundled in this project.
 
 ## AmiiboAPI
 

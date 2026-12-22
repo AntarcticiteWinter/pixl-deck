@@ -9,12 +9,14 @@ import {
   fixedPathHint,
   readDeviceFile,
   reconcileNow,
+  rememberDeviceCard,
   scanDeviceBins,
 } from '../stores/device';
 import type { DeviceBinCandidate } from '../services/ble/library';
 import { resolveScanPrefix } from '../services/ble/library';
 import { addCustomCard, findCatalogCard } from '../stores/custom';
 import { parseAmiiboIdFromDump } from '../services/amiibo/keyGenerator';
+import { saveCachedDump } from '../services/amiibo/dumpCache';
 import { normalizeAmiiboId } from '../services/amiibo/normalize';
 import { getZhName } from '../services/rewards';
 import { formatBytes } from '../utils/format';
@@ -40,9 +42,11 @@ const createdCustom = ref(false);
 
 const COMMON_DIRS = [
   { prefix: '/', label: '根目录 /' },
-  { prefix: '/amiibo', label: '/amiibo' },
   { prefix: '/Fixed', label: '/Fixed' },
+  { prefix: '/amiibo/data', label: '/amiibo/data（内置数据库）' },
+  { prefix: '/amiibo', label: '/amiibo' },
   { prefix: '/amiidb', label: '/amiidb' },
+  { prefix: '/amiibolink', label: '/amiibolink' },
 ];
 const selectedPrefixes = ref<string[]>(COMMON_DIRS.map((d) => d.prefix));
 const customDir = ref('');
@@ -170,6 +174,15 @@ async function identify(): Promise<void> {
       madeCustom = true;
       pushToast('info', '图鉴中未找到该 ID', `已自动创建自定义卡「${fallbackName}」，可在之后补全信息。`, 6000);
     }
+    // Cache the 540B dump for AmiiboLink direct push (when it matches the card ID).
+    await saveCachedDump(card.key, bytes, 'device');
+    rememberDeviceCard({
+      key: card.key,
+      path: candidate.path,
+      name: candidate.name,
+      size: bytes.length,
+      dir: candidate.dir,
+    });
     recognized.value = card;
     createdCustom.value = madeCustom;
   } catch (err) {

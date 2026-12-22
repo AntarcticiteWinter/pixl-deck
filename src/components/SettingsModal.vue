@@ -19,7 +19,7 @@ import { DEFAULT_API_URL } from '../services/settings';
 import { amiiboBinGenerator } from '../services/amiibo/keyGenerator';
 
 const props = defineProps<{ open: boolean }>();
-const emit = defineEmits<{ (e: 'close'): void }>();
+const emit = defineEmits<{ (e: 'close'): void; (e: 'open-guide'): void }>();
 
 const apiDraft = ref(settings.apiUrl);
 const apiError = ref('');
@@ -238,7 +238,15 @@ async function onClearCache(): Promise<void> {
         <p class="mt-1.5">
           <span class="text-zinc-300">访问环境：</span>WebCrypto（本地签发新卡）与 Web Bluetooth 均要求 <span class="text-zinc-300">HTTPS（如 GitHub Pages）或 localhost</span> 安全上下文；在局域网 <span class="font-mono text-zinc-400">http://192.168.x.x</span> 等地址打开会提示不可用。桌面端请使用 Chrome / Edge，并可通过地址栏「安装 PixlDeck」安装为 PWA 独立应用。
         </p>
-        <p class="mt-1.5">v1.2.0 · 纯静态前端，无后端、无账号、无遥测；图鉴缓存、自定义卡、绑定与计数均保存在当前浏览器 IndexedDB。</p>
+        <p class="mt-1.5">
+          <span class="text-zinc-300">AmiiboLink 直刷（方案 A）：</span>让 Pixl.js OLED 停在 <span class="text-zinc-300">AmiiboLink</span> 应用（兼容模式选 V1 或 V2，不要选 AmiLoop），网页顶栏「直刷」连接广播名 <span class="font-mono text-zinc-400">amiibolink</span> 后，点一下即可把当前卡写入设备读写槽 <span class="font-mono text-zinc-400">/amiibolink/99.bin</span>，Switch 贴近即可读取。直刷不会读写或修改 <span class="font-mono text-zinc-400">Fixed/</span> 与 <span class="font-mono text-zinc-400">_temp_spin.bin</span>；写进度游戏（斯普拉遁 3 / 大乱斗）请切回「Amiibo 模拟器」+ 固定卡。
+        </p>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-soft btn-xs" @click="emit('open-guide')">
+            查看完整使用指引（首次设置 / 模式说明）
+          </button>
+        </div>
+        <p class="mt-1.5">v1.3.0 · 纯静态前端，无后端、无账号、无遥测；图鉴缓存、自定义卡、绑定、计数与 540B 直刷缓存均保存在当前浏览器 IndexedDB。</p>
         <p class="mt-2 border-t border-white/[0.06] pt-2 text-zinc-300">© 2026 AntarcticiteWinter · 非商业项目（PolyForm Noncommercial 1.0.0）</p>
         <p class="mt-1">
           原创代码与整体作品采用

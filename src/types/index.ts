@@ -74,6 +74,17 @@ export interface ProgressRecord {
   lastScanAt: number | null;
 }
 
+export type DirectDumpSource = 'generated' | 'uploaded' | 'device';
+
+/** A locally cached 540B NTAG215 dump used for AmiiboLink read/write-mode direct push. */
+export interface DirectDumpRecord {
+  key: string;
+  bytes: Uint8Array;
+  size: number;
+  source: DirectDumpSource;
+  savedAt: number;
+}
+
 export type UnlockType = 'daily_drop' | 'battle_wins' | 'fixed_unlock' | 'villager' | 'fp_fighter';
 
 export interface RewardDrop {

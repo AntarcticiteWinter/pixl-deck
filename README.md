@@ -1,6 +1,6 @@
 # PixlDeck
 
-纯静态前端 Amiibo 图鉴 + **Pixl.js（OLED 版）** Web Bluetooth 遥控台。零后端、零密钥上传，可直接托管在 GitHub Pages，通过桌面版 Chrome / Edge 连接 Pixl.js 管理固定卡、临时新卡与存档备份。
+纯静态前端 Amiibo 图鉴 + **Pixl.js（OLED 版）** Web Bluetooth 遥控台。零后端、零密钥上传，可直接托管在 GitHub Pages，通过桌面版 Chrome / Edge 连接 Pixl.js：既可用 **AmiiboLink 读写模式一键直刷**让 Switch 立刻能读，也可管理固定卡、临时新卡与存档备份。
 
 > 非官方爱好者工具，与任天堂无关。Amiibo 为任天堂商标。
 >
@@ -13,7 +13,7 @@
 - **排序（8 种，持久化到 localStorage）**：`推荐热门`（默认，本地静态权重：策展角色热度 + 系列权重 + 核心奖励加成 + 本地收藏 / 刷卡偏好，并在前 48 位做系列均衡，避免被单一系列刷屏；**不含任何全网实时热度数字**）、`最新发售` / `最早发售`（`jp → na → eu → au`，缺失排末尾）、`刷卡次数最多`、`已绑定优先`、`已收藏优先`、`名称 A–Z / 拼音`（`zh-Hans-CN`）、`编号升序`；与搜索 / 系列 / 状态 / 批量多选联动，切换排序不会改变当前右侧展柜选中卡片，「重置筛选」恢复默认推荐排序。纯函数实现在 `src/services/amiibo/sort.ts`，兼容无 `release` 的自定义卡。
 - **数据体验**：先渲染 IndexedDB 缓存或本地 `amiibo_fallback.json`（68 条四大系列兜底），再后台静默拉取远端 API（15 秒 `AbortController` 超时、并发去重）。**缓存超过 24 小时**才会自动静默刷新；对比更新前后的归一化主键集合，有新增时弹出轻量 Toast「已同步最新图鉴（新增 X 张）」。`amiibo_extra.json` 本地增量补丁与用户自定义卡优先级更高。
 - **自定义卡**：IndexedDB `custom_amiibos` 表（高于远端 API 与 `amiibo_extra.json`，刷新 / 清理远端缓存不会删除）。「+ 自定义卡」支持拖入 `.bin` 零密钥明文识别 `0x54–0x5F`（head / tail / 非零 variant）、手动录入、导入 / 导出 `custom_amiibos.json`（校验 + ID 归一化去重）、单张手动删除。
-- **认领设备现有 `.bin`**：顶栏「认领 .bin」与绑定弹窗内的明显入口，默认扫描根目录 / `/amiibo` / `/Fixed` / `/amiidb`，也可多选常见目录或输入自定义目录（自动规范前导 / 尾随斜杠并校验固件文件夹路径上限）；读取明文 ID 后一键归档到 Fixed（已存在绝不覆盖）；图鉴没有的 ID 自动建为自定义卡。
+- **认领设备现有 `.bin`**：顶栏「认领 .bin」与绑定弹窗内的明显入口，默认扫描根目录 / `/Fixed` / `/amiibo/data` / `/amiibo` / `/amiidb` / `/amiibolink`，也可多选常见目录或输入自定义目录（自动规范前导 / 尾随斜杠并校验固件文件夹路径上限）；读取明文 ID 后一键归档到 Fixed（已存在绝不覆盖）；图鉴没有的 ID 自动建为自定义卡。
 - **多选与批量写入 Fixed**（需已加载有效 160B `key_retail.bin`）：
   - 筛选区提供「批量选择」开关与「一键写入未拥有」快捷按钮；支持逐张勾选、全选当前筛选中的未拥有卡片、按系列快捷勾选未拥有卡片、清空选择；已绑定卡片置灰不可选（写入时也自动跳过）。
   - 底部悬浮操作栏显示 `已选 X 张` + `预计占用 ≈ Y KB`（按 4 KB/张保守估算）+「批量生成并写入 Pixl.js」。
@@ -25,9 +25,19 @@
   - 纯浏览器 WebCrypto 实现 NTAG215 签发：随机 7 字节 UID（首字节 `0x04`）+ `BCC0 = 0x88 ^ u0 ^ u1 ^ u2` / `BCC1 = u3 ^ u4 ^ u5 ^ u6`，写入 head/tail（V3 variant 标注「V3 卡片生成请先实机测试兼容性」），经两轮 HMAC-SHA256 DRBG、AES-128-CTR 与 data/tag HMAC-SHA256 输出完整 **540B** 并做解密往返自检。
   - 已加载有效密钥后可一键「生成并永久写入 Fixed」（不存在才生成，严格复用 `uploadFixedBin` 防覆盖 / 写后校验 / 可选 `0x1A`）与「生成全新随机 UID 写入 `_temp_spin.bin`」（绝不触碰 `Fixed/`）。
   - 当页面处于非安全上下文（如局域网 `http://192.168.x.x`）或缺少 `crypto.subtle` 时，会明确提示 **WebCrypto 加密与 Web Bluetooth 均要求 HTTPS（如 GitHub Pages）或 localhost 访问**，不会静默失败。
+- **AmiiboLink 直刷（方案 A）+ 首次使用指引**：
+  - **首次打开自动弹出「使用指引」**（`OnboardingGuideModal.vue`），4 步说明：Pixl.js OLED 打开 AmiiboLink 应用 → 兼容模式选 V1 / V2 → 网页点「直刷」→ 固定卡 / 临时新卡如何共存；之后可随时点顶栏 **「使用指引」问号图标**、任意卡片弹窗的「打开完整使用指引」或设置页按钮重看（关闭后写入 `settings.guideSeen`，不再自动打扰）。
+  - **点击任意卡片**即弹出 `UseCardModal`（不再藏在右侧长页面底部）：显示卡片信息与本地 / 设备数据状态，并提供 **「连接 AmiiboLink 并直刷」/「立即直刷到 Pixl.js」**、Demo 模拟直刷，以及固定卡 / 临时新卡入口与 OLED 操作步骤；右侧展柜详情默认显示**虚拟收藏盒**（可切手办立绘）。
+  - **连接方式**：Pixl.js OLED 主菜单进入 `AmiiboLink` 应用（广播名 `amiibolink`，与文件传输 `Pixl.js` 不同的应用/广播）。**兼容模式**选 `V1(历史版本)` 或 `V2(最新版本)` 均可由网页自动探测并适配；**不要选 `AmiLoop`**（另一种协议，不支持会超时）。网页每次直刷自动通过 BLE 切到「读写模式」，无需手动改模式。
+  - **写入槽位**：只通过 AmiiboLink 协议把 540B 卡写入设备读写槽 `/amiibolink/99.bin` 并提交 `ntag_emu_set_tag`，OLED 立即显示该卡、Switch 贴近即可读取。**不读写、不修改 `Fixed/*.bin`、`_temp_spin.bin`、绑定与刷卡计数。**
+  - **540B 数据来源**：优先使用 IndexedDB `direct_dumps` 缓存（连接文件传输时绑定 / 生成 / 批量写入 / 认领 / 设备库存扫描都会自动缓存）；无缓存但已加载 160B `key_retail.bin` 时本地签发生成（可选「每次重新签发全新随机 UID」，适合《塞尔达》每日一刷等只读场景）；两者都缺时提示先在弹窗内导入密钥或绑定一次。支持清除本卡缓存。
+  - **协议支持**：V1 明文；V2 为 `[key1, key2, cipherLen, plainLen] + AES-128-ECB(零填充)`（WebCrypto 无 ECB，采用零 IV 单块 AES-CBC 等价实现并与 OpenSSL ECB 交叉验证）；数据分片 150B 起按 `150 → 120 → 90 → 60 → 36 → 20 → 12 → 8` 逐级降级适配小 ATT MTU；全程 `SerialMutex` 串行。
+  - **固定卡 / 临时新卡如何共存**：设备同一时间只运行一个应用 —— 停在 AmiiboLink 时刷的是直刷槽；`Fixed/` 与 `_temp_spin.bin` 仍安全保存在 Flash 中，只要在 OLED 主菜单切回 **「Amiibo 模拟器」** 应用选对应文件即可继续使用（上传 / 生成 / 备份仍走顶栏「蓝牙连接」文件传输模式）。**会回写进度的游戏（斯普拉遁 3 / 大乱斗等）请用固定卡**；直刷产生的游戏回写只保存在设备 `/amiibolink/99.bin`，不会同步回网页缓存。
+  - **设备库存识别（修正「已连接却全部显示未拥有」）**：连接文件传输后自动扫描 `/Fixed`（按 `<key>.bin` 文件名）+ `/amiibo/data`（内置 Amiibo 数据库 `00.bin…`，需读文件解析 `0x54–0x5F` ID）+ `/amiibo`、`/amiidb`、`/mycards`、`/amiibolink`，识别到的卡标记为已拥有（卡片「设备 / 固定」角标、筛选「已拥有 / 未拥有」、批量「一键写入未拥有」与系列快选均以设备实际库存为准），同时把读到的 540B 卡缓存到 `direct_dumps` 供后续直刷。认领 .bin 的默认目录也新增 `/amiibo/data` 与 `/amiibolink`。
+  - **Windows 提示**：若 Chrome 蓝牙弹窗只出现「配对」并失败，是 Windows 系统配对限制（Pixl.js 固件拒绝配对）；不要先在 Windows 设置里配对，可换安卓 Chrome、macOS 或兼容 BLE 适配器的电脑。
 - **PWA 可安装**：通过 `vite-plugin-pwa` 生成 `manifest.webmanifest`（名称 `PixlDeck`、主题 / 背景 `#050507`、`display: standalone`、192/512 + maskable 真实 PNG 图标）与 Service Worker。SW 仅预缓存应用壳静态资源（JS / CSS / HTML / 本地资源），**不缓存 `amiiboapi.org` API 响应**（图鉴仍由 IndexedDB + 24h 刷新管理）；`raw.githubusercontent.com` 角色图片使用有上限的 `StaleWhileRevalidate` 运行时缓存（最多 400 条、30 天）；检测到新版本时弹出带「立即刷新」按钮的 Toast。
 - **主题与深浅双模式**：`zelda` / `splatoon` / `acnh` / `mario` 四大主题 + **`plain` 素色经典主题**，每个主题都有独立的深色展柜 / 亮色明快配色与全屏内联 SVG 底纹（零外链、零绝对路径）：塞尔达佐纳乌 / 希卡同心漩涡、斯普拉遁墨溅 + 斜向网点、动森叶脉 + 编织斜纹、马力欧斜纹 + 虚线圈 / 星芒 / 砖块、素色主题为纯色无底纹；顶栏主题圆点旁提供紧凑的深色 / 亮色切换（持久化）。
-- **玻璃展柜主舞台**：无边框沉浸式 `DetailPanel` 舞台，主题底纹 + 大立绘（约放大 35%，水平垂直居中）；「手办立绘 ↔ 虚拟收藏盒」双缩略图切换（收藏盒为纯 CSS/SVG 绘制：角色主视觉背卡、飞机挂孔、透明吸塑罩高光与官方风格红标 + 彩色 amiibo 字标底条，零外链盒照、全 954 张可用）；渐隐菱形分割线、双层发光菱形次数条（Zelda 希卡青 `#28ecff`，其余主题高对比发光色，内联 SVG 无 Unicode 菱形）、`+1` 时新点亮菱形播放光晕脉冲。
+- **玻璃展柜主舞台**：无边框沉浸式 `DetailPanel` 舞台，主题底纹 + 大立绘（约放大 35%，水平垂直居中）；**点击卡片后默认显示虚拟收藏盒**，可通过「手办立绘 ↔ 虚拟收藏盒」双缩略图切换（收藏盒为纯 CSS/SVG 绘制：角色主视觉背卡、飞机挂孔、透明吸塑罩高光与官方风格红标 + 彩色 amiibo 字标底条，零外链盒照、全 954 张可用）；渐隐菱形分割线、双层发光菱形次数条（Zelda 希卡青 `#28ecff`，其余主题高对比发光色，内联 SVG 无 Unicode 菱形）、`+1` 时新点亮菱形播放光晕脉冲。
 - **全屏灯箱**：点击舞台 / 放大镜按钮打开，`<Teleport to="body">` + `fixed inset-0 flex items-center justify-center` 全视口正居中；`×` 固定右上角，点遮罩或 `Esc` 关闭；底部悬浮条支持手办 / 收藏盒切换、`- / 缩放比例 / +`（1.0x–2.5x）、滚轮缩放、放大后拖拽平移与复位。
 - **卡片与微交互**：立体玻璃 / 亚克力卡片（主题渐变玻璃底、顶部 1px 内发光、128° 镜面反光、主题色聚光、落地接触阴影、选中双层发光描边）；桌面精细指针下左侧卡片 ±4° 3D 倾角 + 跟随鼠标的玻璃高光，右侧舞台 ±7° 分层视差（背景光晕 / 背卡底纹 / 手办 / 吸塑罩错层），手办 6s 呼吸微浮，按钮按压缩放；全部动画适配 `prefers-reduced-motion`，触屏自动降级。
 - **展柜奖励**：结构化掉落 / 解锁内容、累计解锁规则与里程碑、`+1 已刷卡 / -1 / 重置` 校准与本地 00:00 每日计数（中文译名、概率池与里程碑均为本地展示玩法，仅供参考；未核验概率不填数字）。
@@ -55,8 +65,9 @@ Vue 3 + TypeScript + Vite 5 + Tailwind CSS 3.4（postcss + autoprefixer）+ idb 
 ## 已知使用提醒（务必阅读）
 
 1. **HTTPS / localhost 要求**：WebCrypto（`crypto.subtle`，本地签发新卡）与 Web Bluetooth 都只在安全上下文可用。请通过 GitHub Pages HTTPS 地址或 `http://localhost` 访问；在局域网 `http://192.168.x.x` 等非安全上下文打开时，页面会弹出明确提示，且无法生成新卡或连接蓝牙（Demo 仍可体验 UI）。桌面端仅 Chrome / Edge 支持 Web Bluetooth；Safari / Firefox / iOS 不支持。
-2. **V3 卡片兼容性**：含 `variant` 的 Amiibo V3 新卡需要 Pixl.js 固件 **≥ v2.16.0**；前端生成的 V3 卡片与批量写入中的 V3 卡片请先在实机上**单张测试兼容性**，批量弹窗默认勾选「跳过含 variant 的 V3 卡片」。
-3. **防丢档**：切换卡片或模式前，请等待 Switch 完成写入且 Pixl.js 回写落盘；《斯普拉遁》《大乱斗》等写进度游戏请使用固定卡模式，避免临时覆盖导致丢档。Pixl.js v2.11.0+ 可在模拟卡高级设置中开启 `Read-only` 防误随机。
+2. **AmiiboLink 直刷使用顺序**：① OLED 主菜单进入 **AmiiboLink** 应用并保持亮屏（广播名 `amiibolink`）；② 兼容模式选 **V1 或 V2**（不要选 AmiLoop），模式任意（直刷自动切读写模式）；③ 网页点顶栏「直刷」或卡片弹窗中的「连接 AmiiboLink 并直刷」，在浏览器弹窗选 `amiibolink`；④ 成功后 Switch 贴近读取。用完后若要刷固定卡，请在 OLED 切回 **「Amiibo 模拟器」** 应用选 `Fixed/` 文件；若浏览器只弹出「配对」按钮并失败，是 Windows 系统配对限制，请换安卓 Chrome / macOS 或兼容 BLE 适配器。
+3. **V3 卡片兼容性**：含 `variant` 的 Amiibo V3 新卡需要 Pixl.js 固件 **≥ v2.16.0**；前端生成的 V3 卡片与批量写入中的 V3 卡片请先在实机上**单张测试兼容性**，批量弹窗默认勾选「跳过含 variant 的 V3 卡片」。
+4. **防丢档**：切换卡片或模式前，请等待 Switch 完成写入且 Pixl.js 回写落盘；《斯普拉遁》《大乱斗》等写进度游戏请使用固定卡模式，避免临时覆盖导致丢档。Pixl.js v2.11.0+ 可在模拟卡高级设置中开启 `Read-only` 防误随机。
 
 ## 本地调试
 
@@ -69,7 +80,7 @@ npm run preview
 ```
 
 - **真实设备**：使用桌面版 Chrome / Edge，打开 `http://localhost:5173`（或 HTTPS 部署地址），点击「蓝牙连接」，在弹窗中选择 `Pixl.js`。Safari / Firefox / iOS 不支持 Web Bluetooth。
-- **无硬件体验**：点击顶部「Demo」按钮，或保持 `Demo` 开启，应用会在内存中模拟 Pixl.js 2.16.0（含 `E:/Fixed`、`E:/amiibo/demo_*.bin` 占位转储、只有合成全 0 字节的占位 `key_retail.bin` 与分片写入进度）。Demo 中的密钥与生成结果均为**合成演示数据**，不可用于真实设备；真实签发请使用你自己合法获取的 160B `key_retail.bin`。
+- **无硬件体验**：点击顶部「Demo」按钮，或保持 `Demo` 开启，应用会在内存中模拟 Pixl.js 2.16.0（含 `E:/Fixed`、`E:/amiibo/demo_*.bin` 与 `E:/amiibo/data/00.bin / 01.bin` 占位转储、只有合成全 0 字节的占位 `key_retail.bin` 与分片写入进度）。Demo 中的密钥与生成结果均为**合成演示数据**，不可用于真实设备；真实签发请使用你自己合法获取的 160B `key_retail.bin`。
 - **BLE 协议自测**（不影响 `vue-tsc` 与 `vite build`，`scripts/` 不在 `tsconfig.json` 的 `include` 内）：
 
 ```bash
@@ -80,6 +91,10 @@ node node_modules/.cache/ble-selftest.mjs
 # NTAG215 签发加解密往返自测（仅使用全 0 与脚本内构造的假密钥，不含真实密钥）
 npx esbuild scripts/keygen-selftest.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/keygen-selftest.mjs
 node node_modules/.cache/keygen-selftest.mjs
+
+# AmiiboLink 直刷协议自测（V1/V2 帧、AES-ECB 对照 Node OpenSSL、540B 模拟设备状态机、MTU 降级）
+npx esbuild scripts/amiibolink-selftest.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/amiibolink-selftest.mjs
+node node_modules/.cache/amiibolink-selftest.mjs
 
 # 开发期可选：导入本地下载的 MrCheeze/botw-tools 原始文本（amiibo.txt / all_drops.txt），
 # 输出含精确概率的标准化 JSON 片段；脚本不联网、不打包进 dist、无任何密钥依赖。
@@ -140,6 +155,8 @@ flowchart LR
 | 扩展命令 | 固件仅注册 `0x01/0x02/0x10~0x1A`；**不存在**按 head+tail 生成、远程切换/加载、远程读写 Auto Randomize 的命令；剩余空间可由 `0x10` 的 `total/free` 得出 |
 | `0x70` 探测 | 未注册命令由默认处理器回显 `status=255`，视为合法探测响应；写失败/超时则逐级降级 `242 → 177 → 15` |
 | 固件版本 | 低于 `2.16.0` 且卡片含 `variant`（Amiibo V3）时阻止绑定并提示升级 |
+| AmiiboLink 直刷 | 设备 OLED 进入 `AmiiboLink` 应用后广播名 `amiibolink`，复用同一 NUS 服务；V1 明文 / V2 AES-128-ECB 包裹；`a1 b1 03` 切换读写模式 → `a0 b0` → `ac ac …` → `ab ab …` → 分片 `dd aa 00 <len> + data + seq`（≤150B）→ `bc bc` → `cc dd` 提交；读写槽 `/amiibolink/99.bin`（`%02d.bin` 槽位），默认固件兼容模式 V1 |
+| 设备库存目录 | 内置 Amiibo 数据库保存到 `${DRIVE}/amiibo/data/%02d.bin`（固件 `amiidb_api_slot.c`，540B `ntag.data`）；AmiiboLink 槽位 `${DRIVE}/amiibolink/%02d.bin`；Fixed 为 `${DRIVE}/Fixed/<key>.bin` |
 
 ## 目录结构
 
@@ -148,8 +165,9 @@ flowchart LR
 .github/workflows/sync-amiibo.yml    每周图鉴快照同步（变化时内置部署，deploy job 同 concurrency: pages）
 public/favicon.svg
 public/icons/                        icon-192.png / icon-512.png / icon-maskable-512.png / apple-touch-icon.png
-scripts/ble-selftest.ts              BLE + 批量写入安全逻辑自测（不参与构建）
+scripts/ble-selftest.ts              BLE + 批量写入 + 设备库存扫描安全逻辑自测（不参与构建）
 scripts/keygen-selftest.ts           NTAG215 加解密往返自测（假密钥，不参与构建）
+scripts/amiibolink-selftest.ts       AmiiboLink V1/V2 直刷协议与模拟设备自测（不参与构建）
 scripts/sync-amiibo.mjs              每周快照抓取 / 严格校验脚本
 scripts/import-botw-drops.ts         开发期 botw-tools 掉率文本导入脚本（不联网、不进 dist）
 scripts/zh-coverage.mjs              中文译名覆盖率报告（只读，不修改文件）
@@ -160,15 +178,17 @@ src/
                                      DetailPanel / DiamondCounter / CollectorBox / ThemePattern /
                                      ImageLightbox / BaseModal / Toasts /
                                      BindModal / SettingsModal / BackupModal / GuidanceModal /
-                                     KeyImportPanel / CustomCardModal / ClaimModal / BatchWriteModal
+                                     KeyImportPanel / CustomCardModal / ClaimModal / BatchWriteModal /
+                                     UseCardModal / OnboardingGuideModal
   data/                              amiibo_fallback.json / amiibo_extra.json / rewards_zh.json
   services/
-    amiibo/                          normalize.ts / catalog.ts / custom.ts / keyGenerator.ts / sort.ts
+    amiibo/                          normalize.ts / catalog.ts / custom.ts / keyGenerator.ts / sort.ts / dumpCache.ts
     ble/                             protocol.ts / pixlClient.ts / webBluetoothAdapter.ts /
-                                     demoAdapter.ts / library.ts / mutex.ts / types.ts / batch.ts
+                                     demoAdapter.ts / library.ts / mutex.ts / types.ts / batch.ts /
+                                     amiibolink.ts / amiibolinkClient.ts
     db.ts / settings.ts / rewards.ts
   stores/                            catalog / custom / settings / progress / device /
-                                     keyRetail / toasts
+                                     direct / keyRetail / toasts
   types/                             index.ts / settings.ts
   utils/                             format.ts / download.ts
 THIRD_PARTY_NOTICES.md               Mochi / maboii.js / amiitool 等第三方声明
@@ -182,6 +202,7 @@ LICENSE                              PolyForm Noncommercial License 1.0.0 官方
 - `.gitignore` 忽略 `*.bin`、`key_retail.bin`、`_ref_mochi/`、`_ref_pixl/`、`_ref_maboii/`、`.tmp/`。
 - 图鉴 / 奖励数据来源：AmiiboAPI（`8bitDream/AmiiboAPI`，MIT）、Zelda Wiki、Inkipedia、Nookipedia 与 `MrCheeze/botw-tools`（仅作为来源参考与导入脚本目标；不随仓库分发其原始文本）。所有手写奖励条目均标记 `verified: false` 并省略精确概率，详见上文「奖励数据」。
 - BLE 传输与 MTU 探测部分改编自 [Mochi](https://github.com/tasken/Mochi)（MIT）；NTAG215 签发算法基于 [maboii.js](https://github.com/Entrivax/maboii.js)（MIT）与 amiitool 公开算法并用 WebCrypto 重写，声明见 `THIRD_PARTY_NOTICES.md`。
+- AmiiboLink 直刷协议（命令字节、V1/V2 帧、读写槽位）依据 pixl.js 公开协议文档与固件行为规格独立用 TypeScript 实现（`src/services/ble/amiibolink.ts`），未复制 GPL 固件源码。
 - 两个 Pages 部署 job（`deploy.yml` 的 `deploy` 与 `sync-amiibo.yml` 的 `deploy`）使用完全一致的 `concurrency: { group: pages, cancel-in-progress: false }`，避免每周快照同步与普通推送同时部署 Pages 时互相取消或争抢环境。
 
 ## License
@@ -198,5 +219,5 @@ LICENSE                              PolyForm Noncommercial License 1.0.0 官方
 npx vue-tsc --noEmit
 npm run build
 npm ci --dry-run
-# 以及上文两个 Node 自测（ble-selftest 含批量写入用例 / keygen-selftest）
+# 以及上文三个 Node 自测（ble-selftest / keygen-selftest / amiibolink-selftest）
 ```

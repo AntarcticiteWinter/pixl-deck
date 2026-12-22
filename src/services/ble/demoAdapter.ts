@@ -80,8 +80,11 @@ export class DemoAdapter implements DeviceAdapter {
     this.nodes.set('I:/', { type: 'dir', name: 'I:', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/Fixed', { type: 'dir', name: 'Fixed', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/amiibo', { type: 'dir', name: 'amiibo', meta: EMPTY_META(), mtime: now });
+    // Built-in Pixl.js Amiibo Database folder (slots are numbered files, not key-named files).
+    this.nodes.set('E:/amiibo/data', { type: 'dir', name: 'data', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/amiidb', { type: 'dir', name: 'amiidb', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/mycards', { type: 'dir', name: 'mycards', meta: EMPTY_META(), mtime: now });
+    this.nodes.set('E:/amiibolink', { type: 'dir', name: 'amiibolink', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/settings.bin', {
       type: 'file',
       name: 'settings.bin',
@@ -93,6 +96,14 @@ export class DemoAdapter implements DeviceAdapter {
     // auto-reading a root key file. All bytes are synthetic placeholders held only in browser
     // memory — never real card dumps or real retail keys.
     const writeId = (bytes: Uint8Array, head: number, tail: number) => {
+      // Synthetic UID with the valid NTAG215 first byte 0x04 so demo dumps look plausible in direct push.
+      bytes[0] = 0x04;
+      bytes[1] = 0xde;
+      bytes[2] = 0xad;
+      bytes[3] = 0x00;
+      bytes[4] = tail & 0xff;
+      bytes[5] = (tail >>> 8) & 0xff;
+      bytes[6] = (tail >>> 16) & 0xff;
       const view = new DataView(bytes.buffer);
       view.setUint32(0x54, head >>> 0, true);
       view.setUint32(0x58, tail >>> 0, true);
@@ -101,6 +112,8 @@ export class DemoAdapter implements DeviceAdapter {
     const demoDumps: Array<{ dir: string; name: string; head: number; tail: number }> = [
       { dir: 'amiibo', name: 'demo_mario.bin', head: 0x00000000, tail: 0x00340102 },
       { dir: 'amiibo', name: 'demo_link.bin', head: 0x01000000, tail: 0x03530902 },
+      { dir: 'amiibo/data', name: '00.bin', head: 0x01000000, tail: 0x03530902 },
+      { dir: 'amiibo/data', name: '01.bin', head: 0x01810001, tail: 0x00440502 },
       { dir: 'amiidb', name: 'demo_amiidb.bin', head: 0x0a0b0c0d, tail: 0x0e0f1011 },
       { dir: 'mycards', name: 'demo_mycard.bin', head: 0x11223344, tail: 0x55667788 },
     ];

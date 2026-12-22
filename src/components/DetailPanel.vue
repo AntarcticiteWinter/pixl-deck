@@ -17,6 +17,7 @@ import {
   Star,
   Upload,
   X,
+  Zap,
   ZoomIn,
 } from 'lucide-vue-next';
 import type { Amiibo, RewardDrop } from '../types';
@@ -27,6 +28,7 @@ import CollectorBox from './CollectorBox.vue';
 import ThemePattern from './ThemePattern.vue';
 import ImageLightbox from './ImageLightbox.vue';
 import { keyRetailState } from '../stores/keyRetail';
+import { directState } from '../stores/direct';
 import {
   getCardRewardSet,
   getDailyLimit,
@@ -63,12 +65,13 @@ const emit = defineEmits<{
   (e: 'write-temp', amiibo: Amiibo): void;
   (e: 'generate-fixed', amiibo: Amiibo): void;
   (e: 'generate-temp', amiibo: Amiibo): void;
+  (e: 'direct-push', amiibo: Amiibo): void;
 }>();
 
 const keyLoaded = computed(() => keyRetailState.loaded);
 
 const copied = ref(false);
-const viewMode = ref<'figure' | 'box'>('figure');
+const viewMode = ref<'figure' | 'box'>('box');
 const lightboxOpen = ref(false);
 const stageEl = ref<HTMLElement | null>(null);
 const stageTilting = ref(false);
@@ -78,7 +81,7 @@ const pulseToken = ref(0);
 watch(
   () => props.amiibo?.key,
   () => {
-    viewMode.value = 'figure';
+    viewMode.value = 'box';
     lightboxOpen.value = false;
     pulseIndex.value = null;
     stageTilting.value = false;
@@ -112,6 +115,8 @@ const rewardVerified = computed(() => rewardSet.value.verified === true);
 const unlockLabel = computed(() => getUnlockTypeLabel(rewardSet.value.unlockType));
 
 const binding = computed(() => (props.amiibo ? progressState.bindings[props.amiibo.key] ?? null : null));
+const deviceCard = computed(() => (props.amiibo ? deviceState.deviceCards[props.amiibo.key] ?? null : null));
+const directConnected = computed(() => directState.status === 'connected');
 const progress = computed(() => (props.amiibo ? progressState.progress[props.amiibo.key] ?? null : null));
 const count = computed(() => progress.value?.count ?? 0);
 const favorite = computed(() => progress.value?.favorite ?? false);
@@ -553,6 +558,13 @@ async function onCopyPath(): Promise<void> {
             <ShieldCheck :size="10" />
             已绑定 · {{ binding.size }}B
           </span>
+          <span
+            v-if="deviceCard && !binding"
+            class="chip border-sky-400/25 bg-sky-400/10 text-[10px] text-sky-300"
+            :title="'设备上已有该卡：' + deviceCard.path"
+          >
+            设备已有 · {{ deviceCard.dir }}
+          </span>
         </div>
 
         <!-- Target path -->
@@ -571,6 +583,33 @@ async function onCopyPath(): Promise<void> {
             </button>
           </div>
           <p class="mt-1 break-all font-mono text-[11px] leading-relaxed text-accent">{{ currentPath }}</p>
+        </div>
+
+        <!-- AmiiboLink direct push -->
+        <div class="mt-2.5 rounded-xl border border-accent/20 bg-accent/[0.04] p-2.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <Zap :size="12" class="shrink-0 text-accent" />
+            <span class="text-[11px] font-semibold text-zinc-200">AmiiboLink 立即直刷</span>
+            <span
+              class="chip ml-auto"
+              :class="directConnected ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'text-zinc-400'"
+            >
+              {{ directConnected ? '直刷已连接' : '直刷未连接' }}
+            </span>
+          </div>
+          <p class="mt-1 text-[10px] leading-relaxed text-zinc-500">
+            点一下把这张卡写入设备 AmiiboLink 读写槽 <span class="font-mono text-zinc-400">/amiibolink/99.bin</span>，OLED 立刻显示、Switch 可直接读取；
+            适合塞尔达每日掉落等只读场景。不会改动 Fixed 或 _temp_spin.bin。
+          </p>
+          <button
+            type="button"
+            class="btn-outline mt-2 w-full text-xs"
+            title="打开使用弹窗：连接 AmiiboLink 直刷，或查看固定卡 / 临时新卡操作说明"
+            @click="emit('direct-push', amiibo)"
+          >
+            <Zap :size="14" />
+            直刷 / 查看使用方式…
+          </button>
         </div>
 
         <!-- Variant firmware gate -->

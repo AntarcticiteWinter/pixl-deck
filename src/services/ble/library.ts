@@ -7,7 +7,8 @@ import {
   validateRemotePath,
   VfsCommandError,
 } from './protocol';
-import { hexToUint32, parseAmiiboKey } from '../amiibo/normalize';
+import { hexToUint32, normalizeAmiiboId, parseAmiiboKey } from '../amiibo/normalize';
+import { parseAmiiboIdFromDump } from '../amiibo/keyGenerator';
 
 export const FIXED_DIR_NAME = 'Fixed';
 export const TEMP_FILE_NAME = '_temp_spin.bin';
@@ -499,8 +500,18 @@ export interface DeviceBinCandidate {
   size: number;
 }
 
-/** Common directories scanned for existing .bin files (root, /amiibo, /Fixed, /amiidb). */
-export const DEFAULT_SCAN_PREFIXES = ['/', '/amiibo', '/Fixed', '/amiidb'] as const;
+/**
+ * Common directories scanned for existing .bin files.
+ * `/amiibo/data` is where the built-in Pixl.js Amiibo Database stores saved cards (`%02d.bin`).
+ */
+export const DEFAULT_SCAN_PREFIXES = [
+  '/',
+  '/Fixed',
+  '/amiibo/data',
+  '/amiibo',
+  '/amiidb',
+  '/amiibolink',
+] as const;
 
 export interface ResolvedScanDir {
   /** Normalized prefix: '' for root, otherwise '/foo' (no trailing slash). */
@@ -581,4 +592,123 @@ export async function listDeviceBinCandidates(
     }
   }
   return found;
+}
+
+
+/* --------------------------- device inventory ----------------------------- */
+
+/**
+ * Directories searched after a VFS connection to know which catalog cards the device already
+ * holds. `/Fixed` is parsed from `<key>.bin` filenames (no reads); other folders store cards under
+ * slot numbers (`/amiibo/data/00.bin` built-in database, `/amiibolink/00.bin` slots, ...) so each
+ * candidate is read once (0x12/0x14/0x13) and its plaintext ID at 0x54..0x5F parsed.
+ */
+export const INVENTORY_DIRS = [
+  '/Fixed',
+  '/amiibo/data',
+  '/amiibo',
+  '/amiidb',
+  '/mycards',
+  '/amiibolink',
+] as const;
+
+export interface DeviceInventoryEntry {
+  key: string;
+  path: string;
+  name: string;
+  size: number;
+  /** Folder on the device, e.g. '/Fixed' or '/amiibo/data'. */
+  dir: string;
+}
+
+export interface DeviceInventoryScanOptions {
+  dirs?: readonly string[];
+  /** Max number of non-Fixed slot files read per scan (dumps are tiny; this only caps latency). */
+  maxReads?: number;
+  onProgress?: (done: number, total: number, current: string) => void;
+  /** Called for every file whose bytes were read (Fixed files are not read). */
+  onDump?: (key: string, bytes: Uint8Array, entry: DeviceInventoryEntry) => void | Promise<void>;
+}
+
+export interface DeviceInventoryScanResult {
+  cards: Record<string, DeviceInventoryEntry>;
+  readCount: number;
+  skipped: number;
+  dirs: string[];
+}
+
+export async function scanDeviceInventory(
+  adapter: DeviceAdapter,
+  driveLabel: string,
+  options: DeviceInventoryScanOptions = {},
+): Promise<DeviceInventoryScanResult> {
+  const label = driveLabel.toUpperCase();
+  const cards: Record<string, DeviceInventoryEntry> = {};
+  const dirs: string[] = [];
+  interface PendingRead {
+    dir: string;
+    path: string;
+    name: string;
+    size: number;
+  }
+  const pending: PendingRead[] = [];
+
+  for (const dir of options.dirs ?? INVENTORY_DIRS) {
+    let entries: RemoteEntry[];
+    try {
+      entries = await adapter.listDir(`${label}:${dir}`);
+    } catch {
+      continue;
+    }
+    dirs.push(dir);
+    for (const entry of entries) {
+      if (entry.type !== 'file') continue;
+      const lower = entry.name.toLowerCase();
+      if (!lower.endsWith('.bin')) continue;
+      if (lower === 'key_retail.bin' || lower === 'settings.bin') continue;
+      if (entry.size < 400 || entry.size > 1200) continue;
+      const path = `${label}:${dir}/${entry.name}`;
+      if (dir === '/Fixed') {
+        const base = lower.slice(0, -4);
+        const parsed = parseAmiiboKey(base);
+        if (parsed && parsed.key === base && !cards[parsed.key]) {
+          cards[parsed.key] = { key: parsed.key, path, name: entry.name, size: entry.size, dir };
+        }
+        continue;
+      }
+      pending.push({ dir, path, name: entry.name, size: entry.size });
+    }
+  }
+
+  const limit = Math.min(pending.length, Math.max(0, options.maxReads ?? 120));
+  let readCount = 0;
+  let skipped = 0;
+  for (let i = 0; i < limit; i += 1) {
+    const item = pending[i];
+    options.onProgress?.(i, limit, item.path);
+    try {
+      const bytes = await adapter.readFile(item.path);
+      const id = parseAmiiboIdFromDump(bytes);
+      if (!id) {
+        skipped += 1;
+        continue;
+      }
+      const key = normalizeAmiiboId(id.head, id.tail, id.variant);
+      const existing = cards[key];
+      const entry: DeviceInventoryEntry = existing ?? {
+        key,
+        path: item.path,
+        name: item.name,
+        size: bytes.length,
+        dir: item.dir,
+      };
+      if (!existing) cards[key] = entry;
+      readCount += 1;
+      if (options.onDump) await options.onDump(key, bytes, entry);
+    } catch {
+      skipped += 1;
+    }
+  }
+  options.onProgress?.(limit, limit, '');
+  return { cards, readCount, skipped, dirs };
 }

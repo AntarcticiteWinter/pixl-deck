@@ -1,5 +1,5 @@
 import { reactive } from 'vue';
-import type { Amiibo, DeviceMode } from '../types';
+import type { Amiibo, BindingRecord, DeviceMode } from '../types';
 import type { AdapterKind, DeviceAdapter, DeviceInfo, DriveInfo, RemoteEntry } from '../services/ble/types';
 import { SerialMutex } from '../services/ble/mutex';
 import { DemoAdapter } from '../services/ble/demoAdapter';
@@ -22,6 +22,7 @@ import {
   pickDrive,
   readFixedFile,
   reconcileFixed,
+  scanDeviceInventory,
   tempFilePath,
   uploadFixedBin,
   UploadVerifyError,
@@ -29,6 +30,7 @@ import {
   type CheckFixedResult,
   type DeviceBinCandidate,
   type FixedFileInfo,
+  type DeviceInventoryEntry,
   type TempWriteResult,
   type UploadFixedResult,
 } from '../services/ble/library';
@@ -42,6 +44,7 @@ import {
 } from '../services/ble/batch';
 import { hexToUint32, parseAmiiboKey } from '../services/amiibo/normalize';
 import { generateAmiiboDump, type GeneratedAmiiboDump } from '../services/amiibo/keyGenerator';
+import { saveCachedDump } from '../services/amiibo/dumpCache';
 import { addBindingRecord, progressState, removeBindingRecord, syncBindingRecords } from './progress';
 import { getKeyMaterial, importKeyRetailBytes, keyRetailState } from './keyRetail';
 import { settings } from './settings';
@@ -156,6 +159,9 @@ export const deviceState = reactive({
   /** Root-directory key_retail.bin presence (0x16 listing only — bytes are never read automatically). */
   keyFile: { checked: false, exists: false, name: '', size: 0 } as KeyFileInfo,
   lastGenerated: null as GeneratedStamp | null,
+  /** Cards found anywhere on the device after connect (/Fixed, /amiibo/data, /amiibolink, ...). */
+  deviceCards: {} as Record<string, DeviceInventoryEntry>,
+  inventoryAt: 0,
 });
 
 let adapter: DeviceAdapter | null = null;
@@ -214,6 +220,8 @@ function handleConnectionLost(reason: string): void {
   deviceState.fixedPresence = {};
   deviceState.backupFiles = [];
   deviceState.keyFile = { checked: false, exists: false, name: '', size: 0 };
+  deviceState.deviceCards = {};
+  deviceState.inventoryAt = 0;
   if (wasIntentional) {
     pushToast('info', '已断开 Pixl.js', '指令队列与连接状态已复位。');
   } else {
@@ -242,6 +250,8 @@ function resetTransportState(): void {
   deviceState.fixedPresence = {};
   deviceState.backupFiles = [];
   deviceState.keyFile = { checked: false, exists: false, name: '', size: 0 };
+  deviceState.deviceCards = {};
+  deviceState.inventoryAt = 0;
 }
 
 function requireAdapter(): DeviceAdapter {
@@ -301,6 +311,7 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     // A missing Fixed directory or a failed listing keeps previous bindings untouched.
     if (reconciled.listed) {
       await syncBindingRecords(reconciled.records);
+      syncFixedCards(reconciled.records, drive.label);
     }
     deviceState.fixedDirExists = reconciled.listed;
     deviceState.lastReconcileAt = Date.now();
@@ -316,12 +327,70 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
   }
 
+  // Inventory: learn which catalog cards the device already holds. /Fixed is parsed from
+  // <key>.bin names (no reads); numbered slot files (/amiibo/data/00.bin, /amiibolink/...)
+  // are read once to parse their plaintext ID and are cached for direct push.
+  try {
+    deviceState.busy = true;
+    deviceState.busyLabel = '正在识别设备已有卡片…';
+    deviceState.progress = null;
+    const inventory = await scanDeviceInventory(a, drive.label, {
+      onProgress: (done, total, current) => {
+        deviceState.progress = { label: current ? `识别 ${current}` : '设备卡片库存', done, total };
+      },
+      onDump: async (key, bytes) => {
+        // Background inventory only fills missing caches; never overwrite a locally signed/uploaded dump.
+        await saveCachedDump(key, bytes, 'device', { overwrite: false });
+      },
+    });
+    if (adapter !== a) return;
+    for (const [key, binding] of Object.entries(progressState.bindings)) {
+      if (!inventory.cards[key]) {
+        inventory.cards[key] = {
+          key,
+          path: fixedFilePath(drive.label, key),
+          name: binding.fileName,
+          size: binding.size,
+          dir: '/Fixed',
+        };
+      }
+    }
+    deviceState.deviceCards = inventory.cards;
+    deviceState.inventoryAt = Date.now();
+    log(`设备卡片库存：${Object.keys(inventory.cards).length} 张（读取 ${inventory.readCount} 个槽位文件）`);
+  } catch (err) {
+    log(`设备卡片库存扫描失败：${describeError(err)}`);
+  } finally {
+    deviceState.busy = false;
+    deviceState.busyLabel = '';
+    deviceState.progress = null;
+  }
+
   const via = a.kind === 'demo' ? 'Demo 模式' : '蓝牙';
+  const owned = Object.keys(deviceState.deviceCards).length;
   pushToast(
     'success',
     `已连接 ${displayName}`,
-    `${via} · 固件 ${info.version || '未知'} · 盘符 ${drive.label}: · 分片 ${info.maxChunkSize}B${deviceState.keyFile.exists ? ' · 检测到 key_retail.bin' : ''}`,
+    `${via} · 固件 ${info.version || '未知'} · 盘符 ${drive.label}: · 分片 ${info.maxChunkSize}B · 设备已有 ${owned} 张卡${deviceState.keyFile.exists ? ' · 检测到 key_retail.bin' : ''}`,
   );
+}
+
+/** Mirrors verified Fixed bindings into the broader device inventory map. */
+function syncFixedCards(records: BindingRecord[], driveLabel: string): void {
+  for (const record of records) {
+    deviceState.deviceCards[record.key] = {
+      key: record.key,
+      path: fixedFilePath(driveLabel, record.key),
+      name: record.fileName,
+      size: record.size,
+      dir: '/Fixed',
+    };
+  }
+}
+
+/** Marks a card as present on the device (e.g. after reading/claiming a .bin file). */
+export function rememberDeviceCard(entry: DeviceInventoryEntry): void {
+  deviceState.deviceCards[entry.key] = entry;
 }
 
 /**
@@ -565,6 +634,7 @@ export async function reconcileNow(): Promise<void> {
         }
         // Only unbinds files that disappeared; counts / daily records / favorites are never deleted.
         await syncBindingRecords(reconciled.records);
+        syncFixedCards(reconciled.records, d.label);
         deviceState.fixedDirExists = true;
         deviceState.fixedPresence = {};
         deviceState.warning = '';
@@ -604,11 +674,23 @@ export async function checkFixedFile(card: Pick<Amiibo, 'key'>): Promise<CheckFi
           ...(res.entry ? { size: res.entry.size, name: res.entry.name } : {}),
         };
         deviceState.fixedDirExists = res.dirExists;
+        if (res.exists) {
+          deviceState.deviceCards[card.key] = {
+            key: card.key,
+            path: fixedFilePath(d.label, card.key),
+            name: res.entry?.name ?? `${card.key}.bin`,
+            size: res.entry?.size ?? 0,
+            dir: '/Fixed',
+          };
+        } else if (deviceState.deviceCards[card.key]?.dir === '/Fixed') {
+          delete deviceState.deviceCards[card.key];
+        }
         // Mirror changes so local bindings never drift from the device.
         if (res.exists && !progressState.bindings[card.key]) {
           const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings });
           if (reconciled.listed) {
             await syncBindingRecords(reconciled.records);
+            syncFixedCards(reconciled.records, d.label);
             deviceState.fixedDirExists = reconciled.dirExists;
           }
         } else if (!res.exists && progressState.bindings[card.key]) {
@@ -676,6 +758,14 @@ export async function bindFixedCard(card: Amiibo, source: BinSource): Promise<Bi
             size: result.binding.size,
             name: result.binding.fileName,
           };
+          deviceState.deviceCards[card.key] = {
+            key: card.key,
+            path: fixedFilePath(d.label, card.key),
+            name: result.binding.fileName,
+            size: result.binding.size,
+            dir: '/Fixed',
+          };
+          await saveCachedDump(card.key, bytes, source.kind === 'local' ? 'uploaded' : 'device');
           deviceState.lastUploadResult = { ...result, at: Date.now() };
           deviceState.warning = '';
           const details: string[] = [`${fixedFilePath(d.label, card.key)}（${result.binding.size}B）`];
@@ -694,6 +784,7 @@ export async function bindFixedCard(card: Amiibo, source: BinSource): Promise<Bi
             const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings }).catch(() => null);
             if (reconciled?.listed) {
               await syncBindingRecords(reconciled.records);
+              syncFixedCards(reconciled.records, d.label);
               deviceState.fixedDirExists = reconciled.dirExists;
             }
             pushToast(
@@ -885,9 +976,17 @@ export async function generateFixedFromKey(card: Amiibo): Promise<GenerateFixedO
           const entrySize = presence.entry?.size ?? 0;
           deviceState.fixedPresence[card.key] = { exists: true, checkedAt: Date.now(), size: entrySize, name: entryName };
           deviceState.fixedDirExists = true;
+          deviceState.deviceCards[card.key] = {
+            key: card.key,
+            path: fixedFilePath(d.label, card.key),
+            name: entryName,
+            size: entrySize,
+            dir: '/Fixed',
+          };
           const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings }).catch(() => null);
           if (reconciled?.listed) {
             await syncBindingRecords(reconciled.records);
+            syncFixedCards(reconciled.records, d.label);
             deviceState.fixedDirExists = reconciled.dirExists;
           }
           pushToast(
@@ -921,6 +1020,14 @@ export async function generateFixedFromKey(card: Amiibo): Promise<GenerateFixedO
           size: result.binding.size,
           name: result.binding.fileName,
         };
+        deviceState.deviceCards[card.key] = {
+          key: card.key,
+          path: fixedFilePath(d.label, card.key),
+          name: result.binding.fileName,
+          size: result.binding.size,
+          dir: '/Fixed',
+        };
+        await saveCachedDump(card.key, generated.bytes, 'generated');
         deviceState.lastUploadResult = { ...result, at: Date.now() };
         deviceState.lastGenerated = {
           uid: generated.uid,
@@ -988,6 +1095,7 @@ export async function generateTempFromKey(card: Amiibo): Promise<GenerateTempOut
           deviceState.progress = { label: '写入 _temp_spin.bin', done: written, total };
         });
         deviceState.lastTempResult = { ...result, at: Date.now(), cardKey: card.key };
+        await saveCachedDump(card.key, generated.bytes, 'generated');
         deviceState.lastGenerated = {
           uid: generated.uid,
           bcc0: generated.bcc0,
@@ -1136,6 +1244,16 @@ export async function runBatchWriteFixed(cards: Amiibo[], opts: { skipV3: boolea
           onChunkProgress: (written, total) => {
             deviceState.progress = { label: batchState.currentName, done: written, total };
           },
+          onCardDumpReady: async (key, bytes) => {
+            await saveCachedDump(key, bytes, 'generated');
+            deviceState.deviceCards[key] = {
+              key,
+              path: fixedFilePath(d.label, key),
+              name: `${key}.bin`,
+              size: bytes.length,
+              dir: '/Fixed',
+            };
+          },
           onItemDone: (item, index) => {
             batchState.items[index] = { ...item };
             batchState.completed = index + 1;
@@ -1158,6 +1276,7 @@ export async function runBatchWriteFixed(cards: Amiibo[], opts: { skipV3: boolea
           const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings });
           if (reconciled.listed) {
             await syncBindingRecords(reconciled.records);
+            syncFixedCards(reconciled.records, d.label);
             deviceState.fixedDirExists = true;
             deviceState.lastReconcileAt = Date.now();
           }

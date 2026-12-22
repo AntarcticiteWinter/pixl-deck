@@ -14,6 +14,7 @@ import {
   fixedFilePath,
   pickDrive,
   reconcileFixed,
+  scanDeviceInventory,
   tempFilePath,
   uploadFixedBin,
   verifyUploadSize,
@@ -309,8 +310,30 @@ async function main(): Promise<void> {
   await track.disconnect();
   await batchAdapter.disconnect();
 
+  // Inventory scan: /Fixed names, /amiibo/data slot files, /amiibo, /amiidb, /mycards.
+  // Demo seeds place known IDs in several folders; numbered slots must be read and parsed.
+  const invAdapter = new DemoAdapter();
+  await invAdapter.connect();
+  const invProgress: Array<[number, number]> = [];
+  const dumpsCached: string[] = [];
+  const inv = await scanDeviceInventory(invAdapter, 'E', {
+    onProgress: (done, total) => invProgress.push([done, total]),
+    onDump: (key) => {
+      dumpsCached.push(key);
+    },
+  });
+  assert.equal(inv.cards['01000000_03530902']?.dir, '/amiibo/data');
+  assert.equal(inv.cards['01810001_00440502']?.dir, '/amiibo/data');
+  assert.equal(inv.cards['00000000_00340102']?.dir, '/amiibo');
+  assert.equal(inv.cards['0a0b0c0d_0e0f1011']?.dir, '/amiidb');
+  assert.equal(inv.cards['11223344_55667788']?.dir, '/mycards');
+  assert.ok(inv.readCount >= 6, `expected >= 6 read files, got ${inv.readCount}`);
+  assert.deepEqual([...new Set(dumpsCached)].sort(), ['00000000_00340102', '01000000_03530902', '01810001_00440502', '0a0b0c0d_0e0f1011', '11223344_55667788']);
+  assert.ok(invProgress.length >= 2);
+  await invAdapter.disconnect();
+
   console.log(
-    'BLE self-test passed: protocol encoding, drive selection, anti-overwrite, reconcile, temp isolation, 0x1A warning tolerance, batch space precheck, skip-existing, V3 option, safe-stop.',
+    'BLE self-test passed: protocol encoding, drive selection, anti-overwrite, reconcile, temp isolation, 0x1A warning tolerance, batch space precheck, skip-existing, V3 option, safe-stop, device inventory scan.',
   );
 }
 
