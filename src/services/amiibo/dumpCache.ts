@@ -1,5 +1,5 @@
 import type { DirectDumpRecord, DirectDumpSource } from '../../types';
-import { deleteDirectDump, getDirectDump, putDirectDump } from '../db';
+import { deleteDirectDump, getAllDirectDumpKeys, getDirectDump, putDirectDump } from '../db';
 import { NTAG215_SIZE, parseAmiiboIdFromDump } from './keyGenerator';
 import { normalizeAmiiboId, parseAmiiboKey } from './normalize';
 
@@ -73,6 +73,34 @@ export async function getCachedDumpMeta(key: string): Promise<CachedDumpMeta | n
   return { key: record.key, size: record.size, source: record.source, savedAt: record.savedAt };
 }
 
+export interface CachedDumpRecord extends CachedDumpMeta {
+  bytes: Uint8Array;
+}
+
 export async function removeCachedDump(key: string): Promise<void> {
   await deleteDirectDump(key);
+}
+
+/** Lists every cached 540B dump in IndexedDB (newest first) for batch backup / listing. */
+export async function listCachedDumps(): Promise<CachedDumpRecord[]> {
+  try {
+    const keys = await getAllDirectDumpKeys();
+    const out: CachedDumpRecord[] = [];
+    for (const key of keys) {
+      const record = await getDirectDump(key);
+      if (!record || !(record.bytes instanceof Uint8Array) || record.bytes.length !== NTAG215_SIZE) continue;
+      out.push({
+        key: record.key,
+        bytes: record.bytes.slice(),
+        size: record.size,
+        source: record.source,
+        savedAt: record.savedAt,
+      });
+    }
+    out.sort((a, b) => b.savedAt - a.savedAt || a.key.localeCompare(b.key));
+    return out;
+  } catch (err) {
+    console.warn('[dumpCache] list failed', err);
+    return [];
+  }
 }
