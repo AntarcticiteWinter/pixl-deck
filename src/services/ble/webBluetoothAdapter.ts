@@ -1,4 +1,6 @@
+import { AMIIBOLINK_DEVICE_NAME_PREFIX } from './amiibolink';
 import { PixlBleClient } from './pixlClient';
+import { NUS_SERVICE_UUID } from './protocol';
 import type { AdapterHooks, DeviceAdapter, DeviceInfo, DriveInfo, MetaUpdate, MetaUpdateResult, RemoteEntry } from './types';
 
 /** Web Bluetooth requires a Chromium browser and a secure context (HTTPS or localhost). */
@@ -16,12 +18,35 @@ export function getWebBluetoothUnsupportedReason(): UnsupportedReason {
   return null;
 }
 
+/**
+ * Unified device picker: the OLED advertises "Pixl.js" while running the file-transfer
+ * app and "amiibolink" while running the AmiiboLink app (same NUS service for both).
+ * The picker therefore shows the device no matter which app is active; callers route
+ * by device.name afterwards (isAmiibolinkDeviceName).
+ */
+export async function requestSmartDevice(): Promise<BluetoothDevice> {
+  if (typeof navigator === 'undefined' || !navigator.bluetooth) {
+    throw new Error('当前浏览器不支持 Web Bluetooth');
+  }
+  return navigator.bluetooth.requestDevice({
+    filters: [{ services: [NUS_SERVICE_UUID] }, { namePrefix: AMIIBOLINK_DEVICE_NAME_PREFIX }],
+    optionalServices: [NUS_SERVICE_UUID],
+  });
+}
+
+/** True when the advertised name says the device is running the AmiiboLink app. */
+export function isAmiibolinkDeviceName(name: string | null | undefined): boolean {
+  return /amiibolink/i.test(name ?? '');
+}
+
 export class WebBluetoothAdapter implements DeviceAdapter {
   readonly kind = 'ble' as const;
   hooks: AdapterHooks = {};
   private readonly client = new PixlBleClient();
+  private readonly presetDevice: BluetoothDevice | null;
 
-  constructor() {
+  constructor(presetDevice?: BluetoothDevice) {
+    this.presetDevice = presetDevice ?? null;
     this.client.hooks = {
       onLog: (line) => this.hooks.onLog?.(line),
       onDisconnected: (reason) => this.hooks.onDisconnected?.(reason),
@@ -37,8 +62,10 @@ export class WebBluetoothAdapter implements DeviceAdapter {
   }
 
   connect(): Promise<void> {
-    // client.connect() calls navigator.bluetooth.requestDevice synchronously before its first await.
-    return this.client.connect();
+    // client.connect() calls navigator.bluetooth.requestDevice synchronously before its
+    // first await (unless a preset device from the unified picker is used, which needs
+    // no gesture because the gesture was consumed by requestSmartDevice already).
+    return this.client.connect(this.presetDevice ?? undefined);
   }
 
   async disconnect(): Promise<void> {

@@ -72,7 +72,6 @@ const directConnected = computed(() => directState.status === 'connected');
 const directConnecting = computed(() => directState.status === 'connecting');
 const directIsDemo = computed(() => directState.kind === 'demo');
 const vfsBlocks = computed(() => deviceState.status !== 'disconnected');
-const canPrepareDump = computed(() => Boolean(dumpMeta.value) || keyRetailState.loaded);
 
 const busy = computed(() => directState.busy || directConnecting.value);
 const progressPercent = computed(() => {
@@ -91,17 +90,14 @@ const directLabel = computed(() => {
 });
 
 const directDisabled = computed(() => {
-  if (!props.card || busy.value || deviceState.busy) return true;
-  if (directConnected.value) return false;
-  if (vfsBlocks.value) return true;
-  return !canPrepareDump.value;
+  // Connecting always stays clickable: picking a channel auto-drops the other one.
+  return !props.card || busy.value || deviceState.busy;
 });
 
 const demoDisabled = computed(() => {
   if (!props.card || busy.value || deviceState.busy) return true;
   if (directConnected.value) return !directIsDemo.value;
-  if (vfsBlocks.value) return true;
-  return !canPrepareDump.value;
+  return false;
 });
 
 const variantBlocked = computed(() => {
@@ -167,24 +163,8 @@ async function onDirectAction(): Promise<void> {
     await refreshDumpMeta();
     return;
   }
-  if (vfsBlocks.value) {
-    pushToast(
-      'warning',
-      '请先断开文件传输连接',
-      '同一时间只能连接一个 BLE 通道：请先在顶栏点「断开」或关闭 Demo，再连接 AmiiboLink 直刷。',
-      8000,
-    );
-    return;
-  }
-  if (!canPrepareDump.value) {
-    pushToast(
-      'warning',
-      '缺少该卡的 540B 数据',
-      '请先在下方导入 160B key_retail.bin（仅本机）用于本地签发，或先用文件传输连接绑定 / 认领一次该卡。',
-      8500,
-    );
-    return;
-  }
+  // connectDirect() auto-drops the file-transfer/demo connection first (no await before
+  // requestDevice), so we can connect even while the other channel is still open.
   const ok = await connectDirect();
   if (!ok) return;
   await pushCardDirect(card, { freshUid: freshUid.value && keyRetailState.loaded });
@@ -196,20 +176,12 @@ async function onDemoDirect(): Promise<void> {
   if (!card || busy.value) return;
   if (directState.status === 'connected') {
     if (directState.kind !== 'demo') {
-      pushToast('info', '请先断开当前 AmiiboLink 连接', 'Demo 模拟与真实蓝牙设备互斥；断开后可切换到 Demo 直刷。');
+      await disconnectDirect();
+    } else {
+      await pushCardDirect(card, { freshUid: freshUid.value && keyRetailState.loaded });
+      await refreshDumpMeta();
       return;
     }
-    await pushCardDirect(card, { freshUid: freshUid.value && keyRetailState.loaded });
-    await refreshDumpMeta();
-    return;
-  }
-  if (vfsBlocks.value) {
-    pushToast('warning', '请先断开文件传输连接', '请先关闭顶栏 Demo / 断开蓝牙连接，再使用 Demo 直刷模拟。');
-    return;
-  }
-  if (!canPrepareDump.value) {
-    pushToast('warning', '缺少该卡的 540B 数据', '请先在下方导入密钥，或先连接文件传输绑定 / 认领一次该卡。', 8000);
-    return;
   }
   const ok = await connectDirectDemo();
   if (!ok) return;
@@ -410,13 +382,15 @@ function onBindTemp(): void {
           把 Pixl.js OLED 切到 <span class="text-zinc-200">AmiiboLink</span> 应用（广播名
           <span class="font-mono text-zinc-300">amiibolink</span>）。网页通过蓝牙把你的卡写入设备的读写槽
           <span class="font-mono text-zinc-300">/amiibolink/99.bin</span>，成功后 Switch 贴近即可读取。
+          设备若还停在「文件传输」应用，点直刷会自动改连文件传输通道；反之亦然——连上哪个用哪个。
         </p>
 
-        <div v-if="vfsBlocks" class="mt-2.5 flex gap-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] p-2.5 text-[11px] leading-relaxed text-amber-200/90">
-          <AlertTriangle :size="13" class="mt-0.5 shrink-0" />
+        <div v-if="vfsBlocks && !directConnected" class="mt-2.5 flex gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.06] p-2.5 text-[11px] leading-relaxed text-sky-200/90">
+          <Info :size="13" class="mt-0.5 shrink-0" />
           <p>
-            当前连接的是<span class="font-semibold">文件传输通道</span>（或 Demo），占用着蓝牙。请先在顶栏点「断开」/关闭 Demo，
-            再回来点上方直刷按钮；也可以直接用下面的固定卡 / 临时新卡按钮。
+            当前连着<span class="font-semibold">文件传输通道</span>（或 Demo）。两条通道不用手动断开：
+            直接点上方「连接 AmiiboLink 并直刷」，网页会自动断开旧通道再连直刷；
+            点顶栏「蓝牙连接」也会自动识别设备当前在哪个应用并连对应通道。
           </p>
         </div>
 
@@ -427,10 +401,8 @@ function onBindTemp(): void {
             :disabled="directDisabled"
             :title="
               vfsBlocks && !directConnected
-                ? '请先断开文件传输连接（顶栏断开 / 关闭 Demo）'
-                : !canPrepareDump && !directConnected
-                  ? '缺少 540B 数据：先导入密钥或绑定一次该卡'
-                  : '连接 / 使用 AmiiboLink 直刷并写入当前卡片'
+                ? '点击后自动断开当前文件传输 / Demo 连接，再连 AmiiboLink 直刷'
+                : '连接 / 使用 AmiiboLink 直刷并写入当前卡片'
             "
             @click="onDirectAction"
           >

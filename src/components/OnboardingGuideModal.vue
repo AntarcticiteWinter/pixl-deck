@@ -80,9 +80,11 @@ function close(): void {
         </div>
         <div class="mt-2 space-y-1.5 pl-8 text-[12px] leading-relaxed text-zinc-400">
           <p>
-            点顶栏 <span class="text-zinc-200">「直刷」</span> 或任意卡片弹窗里的
-            <span class="text-zinc-200">「连接 AmiiboLink 并直刷」</span> → 在浏览器蓝牙弹窗中选
-            <span class="font-mono text-zinc-200">amiibolink</span>。连上后自动切读写模式并写入当前卡，约 1 秒完成。
+            点顶栏 <span class="text-zinc-200">「蓝牙连接」</span> 或任意卡片弹窗里的
+            <span class="text-zinc-200">「连接 AmiiboLink 并直刷」</span> → 在浏览器蓝牙弹窗中选你的设备。
+            网页会按广播名自动识别设备当前在哪个应用：显示 <span class="font-mono text-zinc-200">amiibolink</span> 就连直刷，
+            显示 <span class="font-mono text-zinc-200">Pixl.js</span> 就连文件传输——连上哪个用哪个，不用手动切换。
+            连上直刷后自动切读写模式并写入当前卡，约 1 秒完成。
           </p>
           <p class="flex items-start gap-1.5">
             <KeyRound :size="12" class="mt-0.5 shrink-0 text-amber-300" />

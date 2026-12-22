@@ -22,13 +22,14 @@ import type { DisplayMode } from '../types/settings';
 import { settings, updateSettings } from '../stores/settings';
 import {
   connectDemo,
-  connectReal,
+  connectRealWithDevice,
   deviceState,
   disconnectDevice,
   setMode,
 } from '../stores/device';
 import { pushToast } from '../stores/toasts';
-import { directState } from '../stores/direct';
+import { connectDirectWithDevice, disconnectDirect, directState } from '../stores/direct';
+import { getWebBluetoothUnsupportedReason, isAmiibolinkDeviceName, requestSmartDevice } from '../services/ble/webBluetoothAdapter';
 
 const emit = defineEmits<{
   (e: 'open-settings'): void;
@@ -73,7 +74,7 @@ const statusSub = computed(() => {
   if (isConnected.value && deviceState.info) {
     return `v${deviceState.info.version || '?'} · ${deviceState.drive?.label ?? '?'}: · ${deviceState.info.maxChunkSize}B`;
   }
-  return isConnecting.value ? '请选择 Pixl.js 设备' : '桌面 Chrome / Edge';
+  return isConnecting.value ? '请选择 Pixl.js / amiibolink 设备' : '桌面 Chrome / Edge';
 });
 
 const statusDotClass = computed(() => {
@@ -85,31 +86,70 @@ const statusDotClass = computed(() => {
 });
 
 function onConnectClick(): void {
-  if (isDirectActive.value) {
-    pushToast(
-      'warning',
-      '请先断开 AmiiboLink 直刷',
-      '同一时间只能连接一个 BLE 通道：请打开顶栏「直刷」面板断开，再连接文件传输。',
-    );
-    return;
-  }
-  // connectReal() invokes requestDevice synchronously before its first await, preserving the user gesture.
-  if (deviceState.status === 'disconnected') {
-    updateSettings({ demoMode: false });
-    void connectReal();
-  } else if (deviceState.status === 'connected') {
+  if (isConnecting.value || deviceState.busy || deviceState.status === 'connecting') return;
+  if (deviceState.status === 'connected') {
     if (deviceState.busy) {
       pushToast('warning', '设备正在执行操作', '请等待当前写入 / 读取完成后再断开连接，避免中断传输。');
       return;
     }
     void disconnectDevice();
+    return;
+  }
+  updateSettings({ demoMode: false });
+  void smartConnectBle();
+}
+
+/**
+ * Unified smart connect: one picker lists the device whether the OLED runs 文件传输
+ * ("Pixl.js") or AmiiboLink ("amiibolink"); the advertised name routes the session to
+ * the matching channel automatically. If a direct session is still open it is dropped
+ * first — the device runs a single app at a time, so whichever button the user clicks
+ * wins.
+ */
+async function smartConnectBle(): Promise<void> {
+  const unsupported = getWebBluetoothUnsupportedReason();
+  if (unsupported) {
+    const detail =
+      unsupported === 'insecure-context'
+        ? 'Web Bluetooth 需要 HTTPS 或 localhost 安全上下文。请使用桌面版 Chrome / Edge 打开，或切换到 Demo 模式完整体验。'
+        : '当前浏览器不支持 Web Bluetooth（Safari、Firefox、iOS 均不支持）。请使用桌面版 Chrome / Edge，或切换到 Demo 模式完整体验。';
+    pushToast('warning', '当前环境无法使用 Web Bluetooth', detail, 9000);
+    return;
+  }
+  if (isDirectActive.value) {
+    // Fire-and-forget keeps requestDevice inside the click gesture.
+    void disconnectDirect();
+    pushToast('info', '已自动断开 AmiiboLink 直刷', '设备同一时间只运行一个应用：现在换连文件传输 / 自动识别通道。');
+  }
+  let device: BluetoothDevice;
+  try {
+    device = await requestSmartDevice();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotFoundError') {
+      pushToast('info', '已取消选择蓝牙设备');
+    } else {
+      pushToast('error', '蓝牙连接失败', err instanceof Error ? err.message : String(err), 8000);
+    }
+    return;
+  }
+  if (isAmiibolinkDeviceName(device.name)) {
+    await connectDirectWithDevice(device);
+  } else {
+    await connectRealWithDevice(device);
   }
 }
 
 function onDemoClick(): void {
   if (isConnecting.value || deviceState.busy) return;
   if (isDirectActive.value) {
-    pushToast('warning', '请先断开 AmiiboLink 直刷', '请先在「直刷」面板断开当前直刷连接，再切换到 Demo 文件传输模式。');
+    // Demo needs no BLE gesture: drop the direct session, then connect.
+    void disconnectDirect().then(() => {
+      pushToast('info', '已自动断开 AmiiboLink 直刷', '现在切换到 Demo 文件传输模式。');
+      if (deviceState.status === 'disconnected') {
+        updateSettings({ demoMode: true });
+        void connectDemo();
+      }
+    });
     return;
   }
   if (deviceState.status === 'connected') {
@@ -167,7 +207,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           class="btn text-xs sm:text-sm"
           :class="isConnected ? 'btn-soft' : 'btn-primary'"
           :disabled="isConnecting"
-          :title="isConnected ? '断开当前设备' : '通过 Web Bluetooth 连接 Pixl.js（需在弹窗中选择设备）'"
+          :title="isConnected ? '断开当前设备' : '智能连接：自动识别设备当前在「文件传输」还是 AmiiboLink 应用，连上哪个用哪个'"
           @click="onConnectClick"
         >
           <Loader2 v-if="isConnecting" :size="15" class="animate-spin" />
@@ -187,7 +227,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
           "
           :disabled="isConnecting || isDirectConnecting"
           aria-label="AmiiboLink 直刷 / 使用说明"
-          title="AmiiboLink 直刷：让 Pixl.js 进入 AmiiboLink 应用后，网页点一下立即替换当前模拟卡（同时显示使用说明）"
+          title="AmiiboLink 直刷：把 OLED 切到 AmiiboLink 应用后点这里（设备在文件传输应用时会自动改连文件传输）"
           @click="emit('open-direct')"
         >
           <Loader2 v-if="isDirectConnecting" :size="14" class="animate-spin" />

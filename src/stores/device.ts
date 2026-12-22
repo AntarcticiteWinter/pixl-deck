@@ -5,6 +5,7 @@ import { SerialMutex } from '../services/ble/mutex';
 import { DemoAdapter } from '../services/ble/demoAdapter';
 import {
   getWebBluetoothUnsupportedReason,
+  requestSmartDevice,
   WebBluetoothAdapter,
 } from '../services/ble/webBluetoothAdapter';
 import {
@@ -510,34 +511,38 @@ export async function connectReal(): Promise<void> {
     return;
   }
 
+  // Smart picker: lists the device whether the OLED runs 文件传输 ("Pixl.js") or
+  // AmiiboLink ("amiibolink"); the caller (TopBar) routes by advertised name.
+  let device: BluetoothDevice;
+  try {
+    device = await requestSmartDevice();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotFoundError') {
+      pushToast('info', '已取消选择蓝牙设备');
+    } else {
+      pushToast('error', '蓝牙连接失败', describeError(err), 8000);
+    }
+    return;
+  }
+  await connectRealWithDevice(device);
+}
+
+/** Opens a file-transfer session with an already-selected BluetoothDevice (no requestDevice). */
+export async function connectRealWithDevice(device: BluetoothDevice): Promise<void> {
+  if (deviceState.status !== 'disconnected') return;
   deviceState.status = 'connecting';
   deviceState.adapterKind = 'ble';
   deviceState.warning = '';
-  const next = new WebBluetoothAdapter();
+  const next = new WebBluetoothAdapter(device);
   wireAdapterEvents(next);
   adapter = next;
 
-  // IMPORTANT: no await may happen before this call. WebBluetoothAdapter.connect()
-  // invokes navigator.bluetooth.requestDevice() synchronously inside the user gesture.
-  let connectPromise: Promise<void>;
   try {
-    connectPromise = next.connect();
-  } catch (err) {
-    if (adapter === next) {
-      adapter = null;
-      resetTransportState();
-    }
-    pushToast('error', '蓝牙连接失败', describeError(err));
-    return;
-  }
-
-  try {
-    await connectPromise;
+    await next.connect();
     if (adapter !== next) return;
-    log(`已连接 ${next.kind === 'ble' ? 'BLE 设备' : 'Demo 设备'}`);
-    await opMutex.run(() => postConnectSetup(next, next.kind === 'ble' ? 'Pixl.js' : 'Pixl.js (Demo)'));
+    log(`已连接 ${device.name || 'BLE 设备'}`);
+    await opMutex.run(() => postConnectSetup(next, device.name || 'Pixl.js'));
   } catch (err) {
-    const wasCancel = err instanceof DOMException && err.name === 'NotFoundError';
     if (adapter === next) {
       adapter = null;
       try {
@@ -547,11 +552,7 @@ export async function connectReal(): Promise<void> {
       }
       resetTransportState();
     }
-    if (wasCancel) {
-      pushToast('info', '已取消选择蓝牙设备');
-    } else {
-      pushToast('error', '蓝牙连接失败', describeError(err), 8000);
-    }
+    pushToast('error', '蓝牙连接失败', describeError(err), 8000);
   }
 }
 

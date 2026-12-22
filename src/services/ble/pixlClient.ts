@@ -34,6 +34,7 @@ import {
   COMMON_NTAG215_SIZES,
   type MetaInput,
 } from './protocol';
+import { AMIIBOLINK_DEVICE_NAME_PREFIX } from './amiibolink';
 import type { DeviceInfo, DriveInfo, MetaUpdateResult, RemoteEntry } from './types';
 
 const COMMAND_TIMEOUT_MS = 15_000;
@@ -120,16 +121,20 @@ export class PixlBleClient {
   /**
    * IMPORTANT: navigator.bluetooth.requestDevice() is invoked synchronously as the
    * first statement, before any await, so it stays inside the user click gesture.
+   *
+   * Accepts an optional pre-requested device (smart routing): the picker also lists
+   * AmiiboLink-mode devices; the caller decides which channel to use by device.name.
    */
-  async connect(): Promise<void> {
+  async connect(existing?: BluetoothDevice): Promise<void> {
     if (typeof navigator === 'undefined' || !navigator.bluetooth) {
       throw new Error('当前浏览器不支持 Web Bluetooth');
     }
-    const request = navigator.bluetooth.requestDevice({
-      filters: [{ services: [NUS_SERVICE_UUID] }],
-      optionalServices: [NUS_SERVICE_UUID],
-    });
-    const device = await request;
+    const device =
+      existing ??
+      (await navigator.bluetooth.requestDevice({
+        filters: [{ services: [NUS_SERVICE_UUID] }, { namePrefix: AMIIBOLINK_DEVICE_NAME_PREFIX }],
+        optionalServices: [NUS_SERVICE_UUID],
+      }));
     await this.setupGatt(device);
   }
 

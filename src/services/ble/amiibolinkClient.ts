@@ -25,7 +25,7 @@ export interface DirectLinkClient {
   readonly info: AmiibolinkDeviceInfo | null;
   hooks: DirectLinkHooks;
   /** Must invoke navigator.bluetooth.requestDevice synchronously before any await (BLE impl). */
-  connect(): Promise<AmiibolinkDeviceInfo>;
+  connect(existing?: BluetoothDevice): Promise<AmiibolinkDeviceInfo>;
   disconnect(): Promise<void>;
   writeDump(dump: Uint8Array, onProgress?: (sent: number, total: number) => void): Promise<void>;
 }
@@ -89,16 +89,18 @@ export class AmiibolinkBleClient implements DirectLinkClient {
   /**
    * IMPORTANT: requestDevice() is called synchronously as the first statement so the
    * browser chooser opens inside the user's click gesture.
+   * Accepts an optional pre-requested device (smart routing from the unified picker).
    */
-  async connect(): Promise<AmiibolinkDeviceInfo> {
+  async connect(existing?: BluetoothDevice): Promise<AmiibolinkDeviceInfo> {
     if (typeof navigator === 'undefined' || !navigator.bluetooth) {
       throw new Error('当前浏览器不支持 Web Bluetooth');
     }
-    const request = navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: AMIIBOLINK_DEVICE_NAME_PREFIX }],
-      optionalServices: [NUS_SERVICE_UUID],
-    });
-    const device = await request;
+    const device =
+      existing ??
+      (await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: AMIIBOLINK_DEVICE_NAME_PREFIX }],
+        optionalServices: [NUS_SERVICE_UUID],
+      }));
     await this.setupGatt(device);
 
     const writer = new AmiibolinkWriter((packet) => this.exchange(packet));

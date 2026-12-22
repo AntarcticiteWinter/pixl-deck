@@ -15,7 +15,7 @@ import {
   type DirectLinkKind,
 } from '../services/ble/amiibolinkClient';
 import { SerialMutex } from '../services/ble/mutex';
-import { getWebBluetoothUnsupportedReason } from '../services/ble/webBluetoothAdapter';
+import { getWebBluetoothUnsupportedReason, isAmiibolinkDeviceName, requestSmartDevice } from '../services/ble/webBluetoothAdapter';
 import { generateAmiiboDump } from '../services/amiibo/keyGenerator';
 import { hexToUint32, parseAmiiboKey } from '../services/amiibo/normalize';
 import {
@@ -26,7 +26,7 @@ import {
   type CachedDumpMeta,
 } from '../services/amiibo/dumpCache';
 import { getZhName } from '../services/rewards';
-import { deviceState } from './device';
+import { connectRealWithDevice, deviceState, disconnectDevice } from './device';
 import { getKeyMaterial, keyRetailState } from './keyRetail';
 import { pushToast } from './toasts';
 
@@ -115,23 +115,23 @@ function resetDirectState(): void {
   directState.progress = null;
 }
 
-/** Blocks a second BLE connection: Pixl.js supports only one central at a time. */
-function vfsBlocksDirect(): boolean {
-  return deviceState.status !== 'disconnected';
+/**
+ * Whichever channel the user connects wins: if the file-transfer / demo connection is
+ * still open, silently drop it first. The device runs a single app at a time, so holding
+ * both channels is pointless — but we never block the user from clicking.
+ *
+ * NOTE: must be called WITHOUT await before requestDevice() so the user gesture survives.
+ */
+function releaseVfsIfActive(): void {
+  if (deviceState.status === 'disconnected') return;
+  const kind = deviceState.adapterKind === 'demo' ? 'Demo 设备连接' : '文件传输连接';
+  void disconnectDevice();
+  pushToast('info', `已自动断开${kind}`, '设备同一时间只运行一个应用：现在切换到 AmiiboLink 直刷。');
 }
 
 export async function connectDirect(): Promise<boolean> {
   if (directState.status === 'connected') return true;
   if (directState.status === 'connecting') return false;
-  if (vfsBlocksDirect()) {
-    pushToast(
-      'warning',
-      '请先断开文件传输连接',
-      '同一时间只能连接一个 BLE 通道：请先在顶栏点「断开」或关闭 Demo，再连接 AmiiboLink 直刷。',
-      8000,
-    );
-    return false;
-  }
   const unsupported = getWebBluetoothUnsupportedReason();
   if (unsupported) {
     pushToast(
@@ -144,6 +144,41 @@ export async function connectDirect(): Promise<boolean> {
     );
     return false;
   }
+  releaseVfsIfActive();
+
+  // Smart picker: accepts both "Pixl.js" (file-transfer app) and "amiibolink".
+  // Must be the first await — requestDevice runs inside the click gesture.
+  let device: BluetoothDevice;
+  try {
+    device = await requestSmartDevice();
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotFoundError') {
+      pushToast('info', '已取消选择蓝牙设备');
+    } else {
+      pushToast('error', 'AmiiboLink 连接失败', describeDirectError(err), 9500);
+    }
+    return false;
+  }
+
+  if (!isAmiibolinkDeviceName(device.name)) {
+    // Device is running the file-transfer app: connect that channel instead of failing.
+    pushToast(
+      'info',
+      '设备当前在「文件传输」应用',
+      '已改连文件传输通道；想直刷请把 OLED 切到 AmiiboLink 应用后再点。',
+      8000,
+    );
+    await connectRealWithDevice(device);
+    return false;
+  }
+
+  return connectDirectWithDevice(device);
+}
+
+/** Opens an AmiiboLink direct-push session with an already-selected BluetoothDevice. */
+export async function connectDirectWithDevice(device: BluetoothDevice): Promise<boolean> {
+  if (directState.status === 'connected') return true;
+  if (directState.status === 'connecting') return false;
 
   directState.status = 'connecting';
   directState.kind = 'ble';
@@ -152,21 +187,8 @@ export async function connectDirect(): Promise<boolean> {
   wireClientHooks(next);
   client = next;
 
-  // IMPORTANT: no await before this call — requestDevice must run inside the click gesture.
-  let connecting: Promise<AmiibolinkDeviceInfo>;
   try {
-    connecting = next.connect();
-  } catch (err) {
-    if (client === next) {
-      client = null;
-      resetDirectState();
-    }
-    pushToast('error', 'AmiiboLink 连接失败', describeDirectError(err), 9000);
-    return false;
-  }
-
-  try {
-    const info = await connecting;
+    const info = await next.connect(device);
     if (client !== next) return false;
     directState.status = 'connected';
     directState.kind = 'ble';
@@ -184,9 +206,7 @@ export async function connectDirect(): Promise<boolean> {
       client = null;
       resetDirectState();
     }
-    const name = err instanceof DOMException ? err.name : '';
-    if (name === 'NotFoundError') pushToast('info', '已取消选择蓝牙设备');
-    else pushToast('error', 'AmiiboLink 连接失败', describeDirectError(err), 9500);
+    pushToast('error', 'AmiiboLink 连接失败', describeDirectError(err), 9500);
     return false;
   }
 }
@@ -194,15 +214,7 @@ export async function connectDirect(): Promise<boolean> {
 export async function connectDirectDemo(): Promise<boolean> {
   if (directState.status === 'connected') return true;
   if (directState.status === 'connecting') return false;
-  if (vfsBlocksDirect()) {
-    pushToast(
-      'warning',
-      '请先断开文件传输连接',
-      '请先关闭顶栏的 Demo 或断开蓝牙连接，再连接 Demo AmiiboLink 直刷。',
-      8000,
-    );
-    return false;
-  }
+  releaseVfsIfActive();
   directState.status = 'connecting';
   directState.kind = 'demo';
   directState.progress = null;
