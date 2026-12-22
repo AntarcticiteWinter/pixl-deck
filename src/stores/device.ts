@@ -47,7 +47,7 @@ import { hexToUint32, parseAmiiboKey } from '../services/amiibo/normalize';
 import { generateAmiiboDump, type GeneratedAmiiboDump } from '../services/amiibo/keyGenerator';
 import { saveCachedDump, dumpMatchesCard } from '../services/amiibo/dumpCache';
 import { addBindingRecord, progressState, removeBindingRecord, syncBindingRecords } from './progress';
-import { getKeyMaterial, importKeyRetailBytes, keyRetailState } from './keyRetail';
+import { getKeyMaterial, hasKeyMaterial, importKeyRetailBytes, keyRetailState } from './keyRetail';
 import { settings } from './settings';
 import { pushToast } from './toasts';
 import { consumeAutoClaim } from './autoClaim';
@@ -397,6 +397,29 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
   }
 
+  // Default-on convenience: auto-read the 160B master key once per session (real device only,
+  // skipped when already loaded; user can turn it off via settings.keyRetailAutoRead).
+  if (
+    a.kind !== 'demo' &&
+    settings.keyRetailAutoRead &&
+    deviceState.keyFile.exists &&
+    !hasKeyMaterial()
+  ) {
+    try {
+      const keyPath = `${drive.label}:/${deviceState.keyFile.name}`;
+      const bytes = await a.readFile(keyPath);
+      if (adapter !== a) return;
+      const result = await importKeyRetailBytes(bytes, `Pixl.js ${keyPath}（连接时自动读取）`, settings.keyRetailPersist);
+      if (result.ok) {
+        log(`key_retail.bin 已自动读取（160B，仅本机${settings.keyRetailPersist ? ' + IndexedDB' : '内存'}，不上传网络）`);
+      } else {
+        log(`自动读取 key_retail.bin 校验未通过：${result.message}`);
+      }
+    } catch (err) {
+      log(`自动读取 key_retail.bin 失败（可稍后手动读取）：${describeError(err)}`);
+    }
+  }
+
   // Inventory: learn which cards the device already holds. /Fixed is parsed from
   // <key>.bin names (no reads); numbered slot files (/amiibo/data/00.bin, /amiibolink/...)
   // are read once to parse their plaintext ID and are cached for direct push.
@@ -497,8 +520,10 @@ async function probeKeyFileLocked(a: DeviceAdapter, driveLabel: string): Promise
 }
 
 /**
- * USER-TRIGGERED only: reads ${DRIVE}/key_retail.bin via 0x14 and keeps it in browser memory
- * (optionally IndexedDB if the user opted in). Never called automatically after connect.
+ * Reads ${DRIVE}/key_retail.bin via 0x14 and keeps it in browser memory
+ * (optionally IndexedDB if the user opted in). Also runs automatically once per
+ * session right after a real-device connect unless settings.keyRetailAutoRead is off;
+ * this button re-reads on demand.
  */
 export async function readDeviceKey(): Promise<DeviceKeyReadResult> {
   if (!adapter || deviceState.status !== 'connected') {

@@ -38,6 +38,7 @@ function loadSettings(): SettingsState {
     autoIncrementOnSelect: false,
     demoMode: false,
     keyRetailPersist: false,
+    keyRetailAutoRead: true,
     guideSeen: false,
   };
   if (typeof localStorage === 'undefined') return fallback;
@@ -53,6 +54,7 @@ function loadSettings(): SettingsState {
       autoIncrementOnSelect: parsed.autoIncrementOnSelect === true,
       demoMode: parsed.demoMode === true,
       keyRetailPersist: parsed.keyRetailPersist === true,
+      keyRetailAutoRead: parsed.keyRetailAutoRead !== false,
       guideSeen: parsed.guideSeen === true,
     };
   } catch {

@@ -16,6 +16,8 @@ export interface SettingsState {
   demoMode: boolean;
   /** 可选：是否将用户导入的 key_retail.bin 持久化到 IndexedDB（默认仅内存） */
   keyRetailPersist: boolean;
+  /** 连接真机后是否自动读取设备根目录的 key_retail.bin（160B，仅本机内存；默认开启） */
+  keyRetailAutoRead: boolean;
   /** Whether the first-run guide (AmiiboLink mode setup + usage) has been dismissed. */
   guideSeen: boolean;
 }

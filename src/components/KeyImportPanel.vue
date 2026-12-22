@@ -31,7 +31,7 @@ async function onReadFromDevice(): Promise<void> {
   if (reading.value || deviceState.busy) return;
   reading.value = true;
   try {
-    // User-triggered 0x16 + 0x14 read; never runs silently in the background.
+    // User-triggered 0x14 re-read (the key is normally auto-read once on connect).
     await readDeviceKey();
   } finally {
     reading.value = false;
@@ -149,10 +149,10 @@ async function onClear(): Promise<void> {
           >
             <Loader2 v-if="reading" :size="13" class="animate-spin" />
             <KeyRound v-else :size="13" />
-            从 Pixl.js 自动读取密钥（仅留浏览器内存）
+            从 Pixl.js 重新读取密钥
           </button>
           <p class="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-            不会后台静默读取；只有点击此按钮才会通过 0x14 读取字节。读取后不会上传网络。
+            连接设备时会自动读取一次（默认开启，可在下方关闭）；此按钮用于手动重新读取。密钥只留在本机浏览器，绝不上传网络。
           </p>
         </template>
         <p v-else-if="deviceState.keyFile.checked" class="text-[11px] leading-relaxed text-zinc-500">
@@ -161,7 +161,7 @@ async function onClear(): Promise<void> {
         <p v-else class="text-[11px] leading-relaxed text-zinc-500">尚未检查设备根目录的 key_retail.bin。</p>
       </div>
       <p v-else class="text-[11px] leading-relaxed text-zinc-500">
-        连接 Pixl.js 后会自动检测根目录是否存在 key_retail.bin；读取需要你点击确认。也可以直接手动导入本地文件。
+        连接 Pixl.js 后会自动检测并默认自动读取根目录的 key_retail.bin（可在下方关闭自动读取）；也可以直接手动导入本地文件。
       </p>
 
       <!-- Manual fallback: file picker + drag & drop -->
@@ -179,7 +179,20 @@ async function onClear(): Promise<void> {
       </label>
     </template>
 
-    <!-- Persistence option -->
+    <!-- Options -->
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[11px] text-zinc-400">
+      <label class="inline-flex cursor-pointer items-center gap-1.5" title="连接真机后自动读取设备根目录的 key_retail.bin（160B，仅本机内存）">
+        <input
+          type="checkbox"
+          class="h-3.5 w-3.5 accent-[rgb(var(--accent-rgb))]"
+          :checked="settings.keyRetailAutoRead"
+          @change="updateSettings({ keyRetailAutoRead: ($event.target as HTMLInputElement).checked })"
+        />
+        连接后自动读取设备密钥
+      </label>
+      <span class="text-zinc-500">默认开启，仅内存保存</span>
+    </div>
+
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 text-[11px] text-zinc-400">
       <label class="inline-flex cursor-pointer items-center gap-1.5">
         <input
