@@ -110,6 +110,8 @@ function randomByte(): number {
   return Math.floor(Math.random() * 256);
 }
 
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 export function buildLinkDataCommand(chunk: Uint8Array, seq: number): Uint8Array {
   if (chunk.length === 0 || chunk.length > AMIIBOLINK_MAX_CHUNK) {
     throw new AmiibolinkError(`数据分片长度非法：${chunk.length}B（允许 1..${AMIIBOLINK_MAX_CHUNK}）`);
@@ -223,7 +225,16 @@ export async function encodeV2Packet(plain: Uint8Array, key1: number, key2: numb
  * Device command replies are sent as a 36-byte link_data_t: header data_len can be 16
  * (short replies; trailing bytes are zero padding kept inside link_data_t) or 32.
  */
-export async function decodeV2Packet(raw: Uint8Array): Promise<Uint8Array> {
+/**
+ * Unwraps a V2 BLE packet using an explicit strategy. Reference firmware encrypts the
+ * reply with key(prefix14 + reply.header key1/key2), but real-device reports showed the
+ * derivation can differ between firmware revisions, so callers may try alternatives.
+ */
+export type V2DecodeStrategy = 'header' | 'zero' | 'swapped' | 'plain';
+
+export const V2_DECODE_STRATEGIES: readonly V2DecodeStrategy[] = ['header', 'zero', 'swapped', 'plain'];
+
+export async function decodeV2PacketWith(raw: Uint8Array, strategy: V2DecodeStrategy): Promise<Uint8Array> {
   if (raw.length < 20) {
     throw new AmiibolinkProtocolError(`V2 响应过短：${raw.length}B`);
   }
@@ -238,8 +249,18 @@ export async function decodeV2Packet(raw: Uint8Array): Promise<Uint8Array> {
     throw new AmiibolinkProtocolError(`V2 响应明文长度非法：${plainLen}`);
   }
   const cipher = raw.slice(4, 4 + cipherLen);
-  const plain = await aesEcbBlocks(key1, key2, cipher, false);
+  if (strategy === 'plain') {
+    // Some firmware revisions may reply without encryption; treat payload as plaintext.
+    return cipher.slice(0, plainLen);
+  }
+  const keys: Array<[number, number]> =
+    strategy === 'header' ? [[key1, key2]] : strategy === 'zero' ? [[0, 0]] : [[key2, key1]];
+  const plain = await aesEcbBlocks(keys[0][0], keys[0][1], cipher, false);
   return plain.slice(0, plainLen);
+}
+
+export async function decodeV2Packet(raw: Uint8Array): Promise<Uint8Array> {
+  return decodeV2PacketWith(raw, 'header');
 }
 
 /* ------------------------------ version info ----------------------------- */
@@ -313,33 +334,79 @@ export class AmiibolinkWriter {
   protocol: AmiibolinkProtocolVersion = 1;
   private key1 = 0xa5;
   private key2 = 0x5a;
+  /** Decode strategy proven to work against the connected device (auto-detected). */
+  private replyStrategy: V2DecodeStrategy = 'header';
   private readonly mutex = new SerialMutex();
 
   constructor(private readonly exchange: LinkExchange) {}
 
-  /** Sends a plaintext probe (2 bytes => firmware V1 fallback on V2 devices) and detects V1/V2. */
+  private log(line: string): void {
+    console.debug(`[AmiiboLink] ${line}`);
+  }
+
+  /**
+   * Sends a plaintext probe (2 bytes => firmware V1 fallback on V2 devices) and detects V1/V2.
+   * One automatic retry covers the first notification being swallowed right after a mode switch.
+   */
   async detect(): Promise<AmiibolinkDeviceInfo> {
     return this.mutex.run(async () => {
-      const raw = await this.exchange(LINK_GET_INFO);
+      let raw: Uint8Array;
+      try {
+        raw = await this.exchange(LINK_GET_INFO);
+      } catch (err) {
+        if (!(err instanceof AmiibolinkTimeoutError)) throw err;
+        await delay(400);
+        raw = await this.exchange(LINK_GET_INFO);
+      }
       if (raw.length >= 2 && raw[0] === 0xa2 && raw[1] === 0xb2) {
         this.protocol = 1;
         return parseLinkVersionReply(raw, 1);
       }
       if (raw.length >= 20) {
-        try {
-          const plain = await decodeV2Packet(raw);
-          if (plain.length >= 2 && plain[0] === 0xa2 && plain[1] === 0xb2) {
-            this.protocol = 2;
-            return parseLinkVersionReply(plain, 2);
-          }
-        } catch {
-          /* fall through to protocol error */
-        }
+        const plain = await this.decodeV2Reply(raw, '获取版本信息', (p) => p.length >= 2 && p[0] === 0xa2 && p[1] === 0xb2);
+        this.protocol = 2;
+        return parseLinkVersionReply(plain, 2);
       }
       throw new AmiibolinkProtocolError(
-        `无法识别设备响应（${raw.length}B）：${toHex(raw.slice(0, 8))}。请确认 Pixl.js OLED 已进入 AmiiboLink 应用。`,
+        `无法识别设备响应（${raw.length}B）：${toHex(raw)}。请确认 Pixl.js OLED 已进入 AmiiboLink 应用并保持亮屏。`,
       );
     });
+  }
+
+  /**
+   * Decodes a V2 reply trying every known strategy (reference derivation, zero key,
+   * swapped keys, plaintext). Remembers the first strategy that satisfies `validate`
+   * so subsequent replies use it directly; otherwise reports everything for diagnosis.
+   */
+  private async decodeV2Reply(
+    raw: Uint8Array,
+    label: string,
+    validate: (plain: Uint8Array) => boolean,
+  ): Promise<Uint8Array> {
+    const ordered = [this.replyStrategy, ...V2_DECODE_STRATEGIES.filter((s) => s !== this.replyStrategy)];
+    const attempts: string[] = [];
+    for (const strategy of ordered) {
+      let plain: Uint8Array;
+      try {
+        plain = await decodeV2PacketWith(raw, strategy);
+      } catch (err) {
+        attempts.push(`${strategy}: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (validate(plain)) {
+        if (strategy !== this.replyStrategy) {
+          this.replyStrategy = strategy;
+          this.log(`V2 响应解码策略自动切换为 ${strategy}`);
+        }
+        return plain;
+      }
+      attempts.push(`${strategy}→${toHex(plain.slice(0, 8))}`);
+    }
+    this.log(`V2 解码失败 ${label} 完整响应 ${toHex(raw)}`);
+    throw new AmiibolinkProtocolError(
+      `${label}失败：V2 响应无法用任何已知方式解码。完整响应（${raw.length}B）：${toHex(raw)}；` +
+        `尝试结果：${attempts.join(' | ')}。请截图这条完整提示反馈，以便适配你的固件版本。`,
+    );
   }
 
   /**
@@ -369,18 +436,10 @@ export class AmiibolinkWriter {
     const packet =
       this.protocol === 2 ? await encodeV2Packet(plain, this.key1, this.key2) : plain;
     const raw = await this.exchange(packet);
-    let reply: Uint8Array;
-    if (this.protocol === 2) {
-      try {
-        reply = await decodeV2Packet(raw);
-      } catch (err) {
-        throw new AmiibolinkProtocolError(
-          `${label} 的 V2 响应无法解密：${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    } else {
-      reply = raw;
-    }
+    const reply =
+      this.protocol === 2
+        ? await this.decodeV2Reply(raw, label, (p) => matchesPrefix(p, expected))
+        : raw;
     if (!matchesPrefix(reply, expected)) {
       throw new AmiibolinkProtocolError(
         `${label} 响应异常：期望 ${toHex(expected)}，实际 ${toHex(reply.slice(0, 4))}`,
