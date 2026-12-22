@@ -256,7 +256,7 @@ function close(): void {
     <div v-else class="space-y-3">
       <div class="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
         <HardDrive :size="14" class="text-accent" />
-        <span class="text-xs text-zinc-300">设备 <span class="font-mono">{{ driveLabel }}:</span> 上的 .bin</span>
+        <span class="text-xs text-zinc-300">Pixl.js 设备内存储（虚拟盘 <span class="font-mono">{{ driveLabel }}:</span>）上的 .bin</span>
         <span class="ml-auto font-mono text-[11px] text-zinc-500">{{ candidates.length }} 个候选</span>
         <button type="button" class="btn-soft btn-xs" :disabled="busy" @click="scan">
           <Loader2 v-if="scanning" :size="12" class="animate-spin" />
@@ -294,7 +294,7 @@ function close(): void {
             v-model="customDir"
             type="text"
             class="input-dark min-w-0 flex-1 font-mono text-[11px]"
-            placeholder="自定义目录，如 /mycards 或 E:/mycards/"
+            placeholder="自定义目录，如 /mycards 或 /amiidb/"
             spellcheck="false"
             autocomplete="off"
             aria-label="自定义扫描目录"
@@ -308,7 +308,7 @@ function close(): void {
           </button>
         </div>
         <p class="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
-          自动规范前导 / 尾随斜杠（支持 <span class="font-mono">amiidb</span>、<span class="font-mono">/amiidb/</span>、<span class="font-mono">E:/amiidb</span>）并校验固件文件夹路径长度上限。
+          自动规范前导 / 尾随斜杠（支持 <span class="font-mono">amiidb</span>、<span class="font-mono">/amiidb/</span> 等写法）并校验固件文件夹路径长度上限；路径均指 Pixl.js 设备内部，不是本机目录。
         </p>
         <p v-if="dirError" class="mt-1 text-[10px] text-rose-300">{{ dirError }}</p>
       </div>

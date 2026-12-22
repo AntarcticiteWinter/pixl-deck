@@ -24,7 +24,7 @@ const dragging = ref(false);
 const isConnected = computed(() => deviceState.status === 'connected');
 const deviceKeyLabel = computed(() => {
   const label = deviceState.drive?.label ?? 'E';
-  return `${label}:/${deviceState.keyFile.name || 'key_retail.bin'}`;
+  return `设备内 ${label}:/${deviceState.keyFile.name || 'key_retail.bin'}`;
 });
 
 async function onReadFromDevice(): Promise<void> {
@@ -137,7 +137,7 @@ async function onClear(): Promise<void> {
       >
         <template v-if="deviceState.keyFile.exists">
           <p class="text-[11px] leading-relaxed text-zinc-300">
-            在 Pixl.js 根目录检测到 <span class="font-mono text-accent">{{ deviceKeyLabel }}</span>
+            在 Pixl.js 设备内检测到 <span class="font-mono text-accent">{{ deviceKeyLabel }}</span>
             <span class="text-zinc-500">（{{ deviceState.keyFile.size }}B）</span>
           </p>
           <button

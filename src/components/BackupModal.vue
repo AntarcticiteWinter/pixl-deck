@@ -11,7 +11,6 @@ const emit = defineEmits<{ (e: 'close'): void }>();
 const files = computed(() => deviceState.backupFiles);
 const totalBytes = computed(() => files.value.reduce((sum, file) => sum + file.size, 0));
 const isConnected = computed(() => deviceState.status === 'connected');
-const driveLabel = computed(() => deviceState.drive?.label ?? 'E');
 const busy = computed(() => deviceState.busy);
 
 watch(
@@ -31,21 +30,24 @@ function close(): void {
   <BaseModal
     :open="open"
     title="存档备份"
-    :subtitle="`${driveLabel}:/Fixed/ · 单卡下载或批量打包 .zip`"
+    subtitle="Pixl.js 设备内 /Fixed/ · 单卡下载或批量打包 .zip"
     max-width="max-w-xl"
     :closable="!busy"
     @close="close"
   >
     <div v-if="!isConnected" class="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-6 text-center text-xs leading-relaxed text-zinc-400">
       请先连接 Pixl.js 或启用 Demo 模式。<br />
-      连接后可只读列出 <span class="font-mono text-zinc-300">{{ driveLabel }}:/Fixed/</span> 中的 .bin 存档，并导出到本地。
+      连接后可只读列出 <span class="font-mono text-zinc-300">设备内 /Fixed/</span> 中的 .bin 存档，并导出到本地。
+      <p class="mx-auto mt-2 max-w-sm text-[10px] leading-relaxed text-zinc-500">
+        /Fixed/ 是 Pixl.js 设备内部存储（固件虚拟盘 E:），不是你手机或电脑上的文件夹。
+      </p>
     </div>
 
     <div v-else class="space-y-3">
       <div class="flex flex-wrap items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-        <div class="flex items-center gap-2 text-xs text-zinc-300">
+        <div class="flex items-center gap-2 text-xs text-zinc-300" title="Pixl.js 固件内部路径（虚拟盘 E:），不是本机目录">
           <HardDrive :size="14" class="text-accent" />
-          <span class="font-mono">{{ driveLabel }}:/Fixed/</span>
+          <span>设备内 <span class="font-mono">/Fixed/</span></span>
         </div>
         <span class="ml-auto font-mono text-[11px] text-zinc-500">{{ files.length }} 个文件 · {{ formatBytes(totalBytes) }}</span>
         <button type="button" class="btn-soft btn-xs" :disabled="busy" title="重新读取 Fixed 文件列表" @click="refreshBackupFiles">
@@ -107,7 +109,7 @@ function close(): void {
 
     <template #footer>
       <div class="flex items-center justify-between gap-3">
-        <p class="min-w-0 flex-1 text-[11px] text-zinc-500">zip 将包含 Fixed 目录下全部文件。</p>
+        <p class="min-w-0 flex-1 text-[11px] text-zinc-500">zip 将包含设备内 Fixed 目录下全部文件。</p>
         <div class="flex shrink-0 items-center gap-2">
           <button type="button" class="btn-soft btn-xs sm:text-sm" :disabled="busy" @click="close">关闭</button>
           <button

@@ -223,7 +223,7 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
             class="inline-flex items-center gap-1 rounded-[10px] px-2 py-1.5 text-xs font-medium transition sm:px-2.5"
             :class="deviceState.mode === 'fixed' ? 'bg-accent on-accent shadow-accent-sm' : 'text-zinc-400 hover:text-zinc-100'"
             :disabled="deviceState.busy || isConnecting"
-            title="固定卡：${DRIVE}/Fixed/<key>.bin，已存在绝不覆盖"
+            title="固定卡：Pixl.js 设备内 /Fixed/<key>.bin，已存在绝不覆盖"
             @click="onModeClick('fixed')"
           >
             <ShieldCheck :size="14" />
