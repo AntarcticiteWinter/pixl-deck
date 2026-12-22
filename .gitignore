@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+dist-ssr/
+*.local
+
+# reference repositories (read-only, never tracked)
+_ref_mochi/
+_ref_pixl/
+
+# binary card dumps / keys must never be committed
+*.bin
+key_retail.bin
+
+# local scratch (screenshots, test artifacts)
+.tmp/
+
+# editor / os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.env
+.env.*
+!.env.example

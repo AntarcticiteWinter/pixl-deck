@@ -1,0 +1,1158 @@
+[
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "03530902",
+  "name": "Link - Archer",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-03530902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-03530902.png",
+  "release": {
+   "au": "2017-03-03",
+   "eu": "2017-03-03",
+   "jp": "2017-03-03",
+   "na": "2017-03-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "03540902",
+  "name": "Link - Rider",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-03540902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-03540902.png",
+  "release": {
+   "au": "2017-03-03",
+   "eu": "2017-03-03",
+   "jp": "2017-03-03",
+   "na": "2017-03-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Zelda",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01010000",
+  "tail": "03560902",
+  "name": "Zelda",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01010000-03560902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01010000-03560902.png",
+  "release": {
+   "au": "2017-03-03",
+   "eu": "2017-03-03",
+   "jp": "2017-03-03",
+   "na": "2017-03-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Ganon",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01020100",
+  "tail": "041a0902",
+  "name": "Ganondorf - Tears of the Kingdom",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01020100-041a0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01020100-041a0902.png",
+  "release": {
+   "au": "2023-11-03",
+   "eu": "2023-11-03",
+   "jp": "2023-11-03",
+   "na": "2023-11-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "04180902",
+  "name": "Link - Tears of the Kingdom",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-04180902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-04180902.png",
+  "release": {
+   "au": "2023-05-12",
+   "eu": "2023-05-12",
+   "jp": "2023-05-12",
+   "na": "2023-05-12"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Zelda",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01010000",
+  "tail": "04190902",
+  "name": "Zelda - Tears of the Kingdom",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01010000-04190902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01010000-04190902.png",
+  "release": {
+   "au": "2023-11-03",
+   "eu": "2023-11-03",
+   "jp": "2023-11-03",
+   "na": "2023-11-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Guardian",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01400000",
+  "tail": "03550902",
+  "name": "Guardian",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01400000-03550902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01400000-03550902.png",
+  "release": {
+   "au": "2017-03-03",
+   "eu": "2017-03-03",
+   "jp": "2017-03-03",
+   "na": "2017-03-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Midna",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01030000",
+  "tail": "024f0902",
+  "name": "Midna & Wolf Link",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01030000-024f0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01030000-024f0902.png",
+  "release": {
+   "au": "2016-03-05",
+   "eu": "2016-03-04",
+   "jp": "2016-03-10",
+   "na": "2016-03-04"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Daruk",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01050000",
+  "tail": "03580902",
+  "name": "Daruk",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01050000-03580902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01050000-03580902.png",
+  "release": {
+   "au": "2017-11-10",
+   "eu": "2017-11-10",
+   "jp": "2017-11-10",
+   "na": "2017-11-10"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Mipha",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01070000",
+  "tail": "035a0902",
+  "name": "Mipha",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01070000-035a0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01070000-035a0902.png",
+  "release": {
+   "au": "2017-11-10",
+   "eu": "2017-11-10",
+   "jp": "2017-11-10",
+   "na": "2017-11-10"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Revali",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01080000",
+  "tail": "035b0902",
+  "name": "Revali",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01080000-035b0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01080000-035b0902.png",
+  "release": {
+   "au": "2017-11-10",
+   "eu": "2017-11-10",
+   "jp": "2017-11-10",
+   "na": "2017-11-10"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Urbosa",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01060000",
+  "tail": "03590902",
+  "name": "Urbosa",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01060000-03590902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01060000-03590902.png",
+  "release": {
+   "au": "2017-11-10",
+   "eu": "2017-11-10",
+   "jp": "2017-11-10",
+   "na": "2017-11-10"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000100",
+  "tail": "03500902",
+  "name": "Toon Link - The Wind Waker",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000100-03500902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000100-03500902.png",
+  "release": {
+   "au": "2016-12-03",
+   "eu": "2016-12-02",
+   "jp": "2016-12-01",
+   "na": "2016-12-02"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "034b0902",
+  "name": "Link - Ocarina of Time",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-034b0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-034b0902.png",
+  "release": {
+   "au": "2016-12-03",
+   "eu": "2016-12-02",
+   "jp": "2016-12-01",
+   "na": "2016-12-02"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "034c0902",
+  "name": "Link - Majora's Mask",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-034c0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-034c0902.png",
+  "release": {
+   "au": "2017-06-24",
+   "eu": "2017-06-23",
+   "jp": "2017-06-23",
+   "na": "2017-06-23"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Link",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01000000",
+  "tail": "034e0902",
+  "name": "Link - Skyward Sword",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01000000-034e0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01000000-034e0902.png",
+  "release": {
+   "au": "2017-06-24",
+   "eu": "2017-06-23",
+   "jp": "2017-06-23",
+   "na": "2017-06-23"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Zelda",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01010300",
+  "tail": "04140902",
+  "name": "Zelda and Loftwing",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01010300-04140902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01010300-04140902.png",
+  "release": {
+   "au": "2021-07-16",
+   "eu": "2021-07-16",
+   "jp": "2021-07-16",
+   "na": "2021-07-16"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Legend Of Zelda",
+  "character": "Bokoblin",
+  "gameSeries": "The Legend of Zelda",
+  "head": "01410000",
+  "tail": "035c0902",
+  "name": "Bokoblin",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01410000-035c0902.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01410000-035c0902.png",
+  "release": {
+   "au": "2017-03-03",
+   "eu": "2017-03-03",
+   "jp": "2017-03-03",
+   "na": "2017-03-03"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000100",
+  "tail": "003e0402",
+  "name": "Inkling Girl",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000100-003e0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000100-003e0402.png",
+  "release": {
+   "au": "2015-05-30",
+   "eu": "2015-05-29",
+   "jp": "2015-05-28",
+   "na": "2015-05-29"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000200",
+  "tail": "003f0402",
+  "name": "Inkling Boy",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000200-003f0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000200-003f0402.png",
+  "release": {
+   "au": "2015-05-30",
+   "eu": "2015-05-29",
+   "jp": "2015-05-28",
+   "na": "2015-05-29"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000300",
+  "tail": "00400402",
+  "name": "Inkling Squid",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000300-00400402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000300-00400402.png",
+  "release": {
+   "au": "2015-05-30",
+   "eu": "2015-05-29",
+   "jp": "2015-05-28",
+   "na": "2015-05-29"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Callie",
+  "gameSeries": "Splatoon",
+  "head": "08010000",
+  "tail": "025d0402",
+  "name": "Callie",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08010000-025d0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08010000-025d0402.png",
+  "release": {
+   "au": "2016-07-09",
+   "eu": "2016-07-08",
+   "jp": "2016-07-07",
+   "na": "2016-07-08"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Marie",
+  "gameSeries": "Splatoon",
+  "head": "08020000",
+  "tail": "025e0402",
+  "name": "Marie",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08020000-025e0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08020000-025e0402.png",
+  "release": {
+   "au": "2016-07-09",
+   "eu": "2016-07-08",
+   "jp": "2016-07-07",
+   "na": "2016-07-08"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Pearl",
+  "gameSeries": "Splatoon",
+  "head": "08030000",
+  "tail": "03760402",
+  "name": "Pearl",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08030000-03760402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08030000-03760402.png",
+  "release": {
+   "au": "2018-07-13",
+   "eu": "2018-07-13",
+   "jp": "2018-07-13",
+   "na": "2018-07-13"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Marina",
+  "gameSeries": "Splatoon",
+  "head": "08040000",
+  "tail": "03770402",
+  "name": "Marina",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08040000-03770402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08040000-03770402.png",
+  "release": {
+   "au": "2018-07-13",
+   "eu": "2018-07-13",
+   "jp": "2018-07-13",
+   "na": "2018-07-13"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000100",
+  "tail": "04150402",
+  "name": "Inkling - Yellow",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000100-04150402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000100-04150402.png",
+  "release": {
+   "au": "2022-11-11",
+   "eu": "2022-11-11",
+   "jp": "2022-11-11",
+   "na": "2022-11-11"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Shiver",
+  "gameSeries": "Splatoon",
+  "head": "08070000",
+  "tail": "04330402",
+  "name": "Shiver",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08070000-04330402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08070000-04330402.png",
+  "release": {
+   "au": "2023-11-17",
+   "eu": "2023-11-17",
+   "jp": "2023-11-17",
+   "na": "2023-11-17"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Frye",
+  "gameSeries": "Splatoon",
+  "head": "08080000",
+  "tail": "04340402",
+  "name": "Frye",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08080000-04340402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08080000-04340402.png",
+  "release": {
+   "au": "2023-11-17",
+   "eu": "2023-11-17",
+   "jp": "2023-11-17",
+   "na": "2023-11-17"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Big Man",
+  "gameSeries": "Splatoon",
+  "head": "08090000",
+  "tail": "04350402",
+  "name": "Big Man",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08090000-04350402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08090000-04350402.png",
+  "release": {
+   "au": "2023-11-17",
+   "eu": "2023-11-17",
+   "jp": "2023-11-17",
+   "na": "2023-11-17"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Octoling",
+  "gameSeries": "Splatoon",
+  "head": "08050100",
+  "tail": "038e0402",
+  "name": "Octoling Girl",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08050100-038e0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08050100-038e0402.png",
+  "release": {
+   "au": "2018-11-11",
+   "eu": "2018-11-09",
+   "jp": "2018-11-09",
+   "na": "2018-11-09"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Octoling",
+  "gameSeries": "Splatoon",
+  "head": "08050200",
+  "tail": "038f0402",
+  "name": "Octoling Boy",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08050200-038f0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08050200-038f0402.png",
+  "release": {
+   "au": "2018-11-11",
+   "eu": "2018-11-09",
+   "jp": "2018-11-09",
+   "na": "2018-11-09"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Smallfry",
+  "gameSeries": "Splatoon",
+  "head": "08060100",
+  "tail": "041c0402",
+  "name": "Smallfry",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08060100-041c0402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08060100-041c0402.png",
+  "release": {
+   "au": "2022-11-11",
+   "eu": "2022-11-11",
+   "jp": "2022-11-11",
+   "na": "2022-11-11"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000100",
+  "tail": "03690402",
+  "name": "Inkling Girl - Neon Pink",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000100-03690402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000100-03690402.png",
+  "release": {
+   "au": "2017-07-21",
+   "eu": "2017-07-21",
+   "jp": "2017-07-21",
+   "na": "2017-07-21"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Splatoon",
+  "character": "Inkling",
+  "gameSeries": "Splatoon",
+  "head": "08000200",
+  "tail": "02600402",
+  "name": "Inkling Boy - Purple",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_08000200-02600402.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_08000200-02600402.png",
+  "release": {
+   "au": "2016-07-09",
+   "eu": "2016-07-08",
+   "jp": "2016-07-07",
+   "na": "2016-07-08"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Isabelle",
+  "gameSeries": "Animal Crossing",
+  "head": "01810001",
+  "tail": "00440502",
+  "name": "Isabelle",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01810001-00440502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01810001-00440502.png",
+  "release": {
+   "au": "2015-10-03",
+   "eu": "2015-10-02",
+   "jp": "2015-07-30",
+   "na": "2015-09-25"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Isabelle",
+  "gameSeries": "Animal Crossing",
+  "head": "01810000",
+  "tail": "024b0502",
+  "name": "Isabelle - Summer Outfit",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01810000-024b0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01810000-024b0502.png",
+  "release": {
+   "au": "2016-03-19",
+   "eu": "2016-03-18",
+   "jp": "2016-03-24",
+   "na": "2016-06-10"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Tom Nook",
+  "gameSeries": "Animal Crossing",
+  "head": "01830000",
+  "tail": "02420502",
+  "name": "Tom Nook",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01830000-02420502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01830000-02420502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-11-21",
+   "na": "2015-11-13"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "K.K. Slider",
+  "gameSeries": "Animal Crossing",
+  "head": "01820001",
+  "tail": "00a80502",
+  "name": "K.K. Slider",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01820001-00a80502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01820001-00a80502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-10-29",
+   "na": "2016-01-22"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Mabel",
+  "gameSeries": "Animal Crossing",
+  "head": "01880001",
+  "tail": "01120502",
+  "name": "Mabel",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01880001-01120502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01880001-01120502.png",
+  "release": {
+   "au": "2016-03-19",
+   "eu": "2016-03-18",
+   "jp": "2016-01-14",
+   "na": "2016-03-18"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Celeste",
+  "gameSeries": "Animal Crossing",
+  "head": "01930001",
+  "tail": "03ae0502",
+  "name": "Celeste",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01930001-03ae0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01930001-03ae0502.png",
+  "release": {
+   "au": "2021-11-05",
+   "eu": "2021-11-05",
+   "jp": "2021-11-05",
+   "na": "2021-11-05"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Blathers",
+  "gameSeries": "Animal Crossing",
+  "head": "01920000",
+  "tail": "02470502",
+  "name": "Blathers",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01920000-02470502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01920000-02470502.png",
+  "release": {
+   "au": "2016-01-30",
+   "eu": "2016-01-29",
+   "jp": "2015-12-17",
+   "na": "2016-01-22"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Timmy & Tommy",
+  "gameSeries": "Animal Crossing",
+  "head": "01840000",
+  "tail": "024d0502",
+  "name": "Timmy & Tommy",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01840000-024d0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01840000-024d0502.png",
+  "release": {
+   "au": "2016-03-19",
+   "eu": "2016-03-18",
+   "jp": "2016-03-24",
+   "na": "2016-03-18"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Tom Nook",
+  "gameSeries": "Animal Crossing",
+  "head": "01830101",
+  "tail": "010e0502",
+  "name": "Tom Nook - Jacket",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01830101-010e0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01830101-010e0502.png",
+  "release": {
+   "au": "2016-03-19",
+   "eu": "2016-03-18",
+   "jp": "2016-01-14",
+   "na": "2016-03-18"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Isabelle",
+  "gameSeries": "Animal Crossing",
+  "head": "01810101",
+  "tail": "00b40502",
+  "name": "Isabelle - Winter",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01810101-00b40502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01810101-00b40502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-10-29",
+   "na": "2016-01-22"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Timmy",
+  "gameSeries": "Animal Crossing",
+  "head": "01850001",
+  "tail": "004b0502",
+  "name": "Timmy",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01850001-004b0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01850001-004b0502.png",
+  "release": {
+   "au": "2015-10-03",
+   "eu": "2015-10-02",
+   "jp": "2015-07-30",
+   "na": "2015-09-25"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Tommy",
+  "gameSeries": "Animal Crossing",
+  "head": "01860101",
+  "tail": "00af0502",
+  "name": "Tommy - Uniform",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01860101-00af0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01860101-00af0502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-10-29",
+   "na": "2016-01-22"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Resetti",
+  "gameSeries": "Animal Crossing",
+  "head": "018e0000",
+  "tail": "02490502",
+  "name": "Resetti",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_018e0000-02490502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_018e0000-02490502.png",
+  "release": {
+   "au": "2016-01-30",
+   "eu": "2016-01-29",
+   "jp": "2015-12-17",
+   "na": "2016-01-22"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Cyrus",
+  "gameSeries": "Animal Crossing",
+  "head": "018b0000",
+  "tail": "02460502",
+  "name": "Cyrus",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_018b0000-02460502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_018b0000-02460502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-11-21",
+   "na": "2015-11-13"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Reese",
+  "gameSeries": "Animal Crossing",
+  "head": "018a0000",
+  "tail": "02450502",
+  "name": "Reese",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_018a0000-02450502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_018a0000-02450502.png",
+  "release": {
+   "au": "2015-11-21",
+   "eu": "2015-11-20",
+   "jp": "2015-11-21",
+   "na": "2015-11-13"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Kicks",
+  "gameSeries": "Animal Crossing",
+  "head": "01940000",
+  "tail": "024a0502",
+  "name": "Kicks",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_01940000-024a0502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_01940000-024a0502.png",
+  "release": {
+   "au": "2016-01-30",
+   "eu": "2016-01-29",
+   "jp": "2015-12-17",
+   "na": "2016-01-22"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Daisy Mae",
+  "gameSeries": "Animal Crossing",
+  "head": "0a040001",
+  "tail": "03b50502",
+  "name": "Daisy Mae",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_0a040001-03b50502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_0a040001-03b50502.png",
+  "release": {
+   "au": "2021-11-05",
+   "eu": "2021-11-05",
+   "jp": "2021-11-05",
+   "na": "2021-11-05"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Animal Crossing",
+  "character": "Flick",
+  "gameSeries": "Animal Crossing",
+  "head": "0a030001",
+  "tail": "03b40502",
+  "name": "Flick",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_0a030001-03b40502.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_0a030001-03b40502.png",
+  "release": {
+   "au": "2021-11-05",
+   "eu": "2021-11-05",
+   "jp": "2021-11-05",
+   "na": "2021-11-05"
+  },
+  "type": "Card"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Mario",
+  "gameSeries": "Super Mario",
+  "head": "00000000",
+  "tail": "00340102",
+  "name": "Mario",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00000000-00340102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00000000-00340102.png",
+  "release": {
+   "au": "2015-03-21",
+   "eu": "2015-03-20",
+   "jp": "2015-03-12",
+   "na": "2015-03-20"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Luigi",
+  "gameSeries": "Super Mario",
+  "head": "00010000",
+  "tail": "00350102",
+  "name": "Luigi",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00010000-00350102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00010000-00350102.png",
+  "release": {
+   "au": "2015-03-21",
+   "eu": "2015-03-20",
+   "jp": "2015-03-12",
+   "na": "2015-03-20"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Peach",
+  "gameSeries": "Super Mario",
+  "head": "00020000",
+  "tail": "00360102",
+  "name": "Peach",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00020000-00360102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00020000-00360102.png",
+  "release": {
+   "au": "2015-03-21",
+   "eu": "2015-03-20",
+   "jp": "2015-03-12",
+   "na": "2015-03-20"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Yoshi",
+  "gameSeries": "Super Mario",
+  "head": "00030000",
+  "tail": "00370102",
+  "name": "Yoshi",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00030000-00370102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00030000-00370102.png",
+  "release": {
+   "au": "2015-03-21",
+   "eu": "2015-03-20",
+   "jp": "2015-03-12",
+   "na": "2015-03-20"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Bowser",
+  "gameSeries": "Super Mario",
+  "head": "00050000",
+  "tail": "00390102",
+  "name": "Bowser",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00050000-00390102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00050000-00390102.png",
+  "release": {
+   "au": "2015-03-21",
+   "eu": "2015-03-20",
+   "jp": "2015-03-12",
+   "na": "2015-03-20"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Rosalina",
+  "gameSeries": "Super Mario",
+  "head": "00040000",
+  "tail": "02620102",
+  "name": "Rosalina",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00040000-02620102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00040000-02620102.png",
+  "release": {
+   "au": "2016-10-08",
+   "eu": "2016-10-07",
+   "jp": "2016-10-20",
+   "na": "2016-11-04"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Wario",
+  "gameSeries": "Super Mario",
+  "head": "00070000",
+  "tail": "02630102",
+  "name": "Wario",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00070000-02630102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00070000-02630102.png",
+  "release": {
+   "au": "2016-10-08",
+   "eu": "2016-10-07",
+   "jp": "2016-10-20",
+   "na": "2016-11-04"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Daisy",
+  "gameSeries": "Super Mario",
+  "head": "00130000",
+  "tail": "02660102",
+  "name": "Daisy",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00130000-02660102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00130000-02660102.png",
+  "release": {
+   "au": "2016-11-05",
+   "eu": "2016-11-04",
+   "jp": "2016-10-20",
+   "na": "2016-11-04"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Boo",
+  "gameSeries": "Super Mario",
+  "head": "00170000",
+  "tail": "02680102",
+  "name": "Boo",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00170000-02680102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00170000-02680102.png",
+  "release": {
+   "au": "2016-10-08",
+   "eu": "2016-10-07",
+   "jp": "2016-10-20",
+   "na": "2016-11-04"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Mario",
+  "gameSeries": "Super Mario",
+  "head": "00000000",
+  "tail": "03710102",
+  "name": "Mario - Wedding",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00000000-03710102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00000000-03710102.png",
+  "release": {
+   "au": "2017-10-27",
+   "eu": "2017-10-27",
+   "jp": "2017-10-27",
+   "na": "2017-10-27"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Peach",
+  "gameSeries": "Super Mario",
+  "head": "00020000",
+  "tail": "03720102",
+  "name": "Peach - Wedding",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00020000-03720102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00020000-03720102.png",
+  "release": {
+   "au": "2017-10-27",
+   "eu": "2017-10-27",
+   "jp": "2017-10-27",
+   "na": "2017-10-27"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Bowser",
+  "gameSeries": "Super Mario",
+  "head": "00050000",
+  "tail": "03730102",
+  "name": "Bowser - Wedding",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00050000-03730102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00050000-03730102.png",
+  "release": {
+   "au": "2017-10-27",
+   "eu": "2017-10-27",
+   "jp": "2017-10-27",
+   "na": "2017-10-27"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Mario",
+  "gameSeries": "Super Mario",
+  "head": "00000300",
+  "tail": "03a60102",
+  "name": "Mario - Cat",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00000300-03a60102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00000300-03a60102.png",
+  "release": {
+   "au": "2021-02-12",
+   "eu": "2021-02-12",
+   "jp": "2021-02-12",
+   "na": "2021-02-12"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Peach",
+  "gameSeries": "Super Mario",
+  "head": "00020100",
+  "tail": "03a70102",
+  "name": "Peach - Cat",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00020100-03a70102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00020100-03a70102.png",
+  "release": {
+   "au": "2021-02-12",
+   "eu": "2021-02-12",
+   "jp": "2021-02-12",
+   "na": "2021-02-12"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "8-bit Mario",
+  "character": "Mario",
+  "gameSeries": "Super Mario",
+  "head": "00000000",
+  "tail": "02390602",
+  "name": "8-Bit Mario Modern Color",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00000000-02390602.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00000000-02390602.png",
+  "release": {
+   "au": "2015-10-24",
+   "eu": "2015-10-23",
+   "jp": "2015-09-10",
+   "na": "2015-09-11"
+  },
+  "type": "Figure"
+ },
+ {
+  "amiiboSeries": "Super Mario Bros.",
+  "character": "Mario",
+  "gameSeries": "Super Mario",
+  "head": "00000400",
+  "tail": "04c10102",
+  "name": "Elephant Mario",
+  "imgwebp": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/webp/icon_00000400-04c10102.webp",
+  "image": "https://raw.githubusercontent.com/8bitDream/AmiiboAPI/master/images/icon_00000400-04c10102.png",
+  "release": {
+   "au": "2026-03-26",
+   "eu": "2026-03-26",
+   "jp": "2026-03-26",
+   "na": "2026-03-26"
+  },
+  "type": "Figure"
+ }
+]

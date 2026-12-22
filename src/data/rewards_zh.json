@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-22",
+  "note": "PixlDeck 本地中文译名、主题归类、掉落概率池与累计刷卡解锁规则。纯前端离线数据，仅作收藏与展示玩法参考，与任天堂官方无关。",
+  "themes": {
+    "zelda": {
+      "label": "塞尔达传说",
+      "tagline": "旷野之息 · 王国之泪",
+      "amiiboSeries": ["Legend Of Zelda"],
+      "gameSeries": ["The Legend of Zelda"],
+      "dailyLimit": 1,
+      "dailyNote": "《旷野之息》《王国之泪》中同一 amiibo 每日仅首次扫描生效；突破每日限制请使用「临时新卡」模式。"
+    },
+    "splatoon": {
+      "label": "斯普拉遁",
+      "tagline": "蛮颓镇 · 鱿鱼圈",
+      "amiiboSeries": ["Splatoon"],
+      "gameSeries": ["Splatoon"],
+      "dailyLimit": 1,
+      "dailyNote": "《斯普拉遁》系列会向 amiibo 回写装备与唱片进度，请使用「固定卡」模式并等待回写完成后再切卡。"
+    },
+    "acnh": {
+      "label": "集合啦！动物森友会",
+      "tagline": "无人岛 · 居民卡",
+      "amiiboSeries": ["Animal Crossing"],
+      "gameSeries": ["Animal Crossing"],
+      "dailyLimit": 1,
+      "dailyNote": "《动物森友会》中同一 amiibo 每日邀请次数有限，本地 00:00 重置计数。"
+    },
+    "mario": {
+      "label": "超级马力欧",
+      "tagline": "蘑菇王国 · 永恒经典",
+      "amiiboSeries": [
+        "Super Mario Bros.",
+        "Super Mario",
+        "Mario Sports Superstars",
+        "8-bit Mario",
+        "Super Nintendo World",
+        "My Mario Wooden Blocks"
+      ],
+      "gameSeries": ["Super Mario", "Mario Sports Superstars"],
+      "dailyLimit": null,
+      "dailyNote": "《超级马力欧》系列多数作品无严格每日次数限制，可反复读取。"
+    }
+  },
+  "rewards": {
+    "zelda": {
+      "drops": [
+        { "id": "trial_pass", "name": "试炼之证", "rarity": "common", "probability": 30 },
+        { "id": "korok_seed", "name": "克洛格的果实", "rarity": "common", "probability": 24 },
+        { "id": "ancient_part", "name": "古代零件", "rarity": "rare", "probability": 18 },
+        { "id": "star_fragment", "name": "星星碎片", "rarity": "rare", "probability": 16 },
+        { "id": "sage_blessing", "name": "贤者的祝福", "rarity": "epic", "probability": 12 }
+      ],
+      "rules": [
+        "每日首次扫描：按概率池抽取 1 份素材，并计入「今日已刷」。",
+        "连续累计刷卡 3 次起：解锁稀有素材保底（每次至少 1 份 rare 及以上）。",
+        "累计 15 次：星碎片与贤者的祝福合计概率提升 5%，并点亮大师之剑徽记。",
+        "临时新卡模式不计入固定卡累计次数，仅用于突破每日一次限制。"
+      ],
+      "milestones": [
+        { "count": 1, "title": "初始旅人", "reward": "解锁基础素材池", "description": "完成第一次有效刷卡，开启海拉鲁图鉴。" },
+        { "count": 3, "title": "试炼勇者", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
+        { "count": 7, "title": "四英杰的认可", "reward": "英杰徽记", "description": "展柜点亮四英杰联动边框。" },
+        { "count": 15, "title": "驱魔之剑", "reward": "史诗概率 +5%", "description": "贤者的祝福掉落权重提升。" },
+        { "count": 30, "title": "海拉鲁传奇", "reward": "大师之剑完成态", "description": "解锁塞尔达主题终极展柜光效。" }
+      ]
+    },
+    "splatoon": {
+      "drops": [
+        { "id": "ink_tank", "name": "鱿鱼墨汁", "rarity": "common", "probability": 32 },
+        { "id": "super_sea_snail", "name": "超级海螺", "rarity": "common", "probability": 24 },
+        { "id": "gear_ticket", "name": "装备兑换券", "rarity": "rare", "probability": 18 },
+        { "id": "golden_record", "name": "金色唱片", "rarity": "rare", "probability": 16 },
+        { "id": "hero_gear", "name": "英雄装备蓝图", "rarity": "epic", "probability": 10 }
+      ],
+      "rules": [
+        "固定卡模式下每次有效刷卡：抽取 1 份素材，并记录装备/唱片回写进度。",
+        "累计 3 次：解锁「蛮颓镇」稀有素材保底。",
+        "累计 10 次：英雄装备蓝图概率提升 4%。",
+        "切换卡片前请等待 Switch 完成写入且 Pixl.js 回写落盘，避免丢失对战记录。"
+      ],
+      "milestones": [
+        { "count": 1, "title": "初来乍到", "reward": "基础墨汁池", "description": "完成第一次有效刷卡。" },
+        { "count": 3, "title": "鱿鱼新星", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
+        { "count": 6, "title": "蛮颓搭档", "reward": "偶像徽记", "description": "展柜点亮莎莎 / 曼曼 / 鬼福联动边框。" },
+        { "count": 10, "title": "英雄模式通关", "reward": "史诗概率 +4%", "description": "英雄装备蓝图掉落权重提升。" },
+        { "count": 20, "title": "真格传说", "reward": "限定展柜光效", "description": "解锁斯普拉遁主题终极霓虹光效。" }
+      ]
+    },
+    "acnh": {
+      "drops": [
+        { "id": "bell_bag", "name": "铃钱袋", "rarity": "common", "probability": 34 },
+        { "id": "nook_miles", "name": "里数兑换券", "rarity": "common", "probability": 22 },
+        { "id": "message_bottle", "name": "漂流瓶", "rarity": "rare", "probability": 18 },
+        { "id": "star_fragment", "name": "星星碎片", "rarity": "rare", "probability": 16 },
+        { "id": "golden_tool", "name": "金色工具配方", "rarity": "epic", "probability": 10 }
+      ],
+      "rules": [
+        "每日首次扫描：抽取 1 份岛屿素材，并计入「今日已刷」。",
+        "累计 3 次：解锁稀有素材保底，漂流瓶与星星碎片更常见。",
+        "累计 12 次：金色工具配方概率提升 4%。",
+        "居民卡与服装卡共用累计次数，中文译名以本地数据为准。"
+      ],
+      "milestones": [
+        { "count": 1, "title": "欢迎来到无人岛", "reward": "基础素材池", "description": "完成第一次有效刷卡。" },
+        { "count": 3, "title": "岛民代表", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
+        { "count": 6, "title": "三星岛屿", "reward": "狸克徽记", "description": "展柜点亮狸克商店联动边框。" },
+        { "count": 12, "title": "金牌岛屿设计师", "reward": "史诗概率 +4%", "description": "金色工具配方掉落权重提升。" },
+        { "count": 24, "title": "无人岛传说", "reward": "限定展柜光效", "description": "解锁动物森友会主题终极暖光效。" }
+      ]
+    },
+    "mario": {
+      "drops": [
+        { "id": "coin", "name": "金币", "rarity": "common", "probability": 36 },
+        { "id": "super_mushroom", "name": "超级蘑菇", "rarity": "common", "probability": 24 },
+        { "id": "fire_flower", "name": "火焰花", "rarity": "rare", "probability": 18 },
+        { "id": "super_star", "name": "无敌星", "rarity": "rare", "probability": 14 },
+        { "id": "power_moon", "name": "力量月亮", "rarity": "epic", "probability": 8 }
+      ],
+      "rules": [
+        "每次有效刷卡：按概率池抽取 1 份素材，无每日次数上限。",
+        "累计 3 次：解锁稀有素材保底，火焰花与无敌星更常见。",
+        "累计 10 次：力量月亮概率提升 4%。",
+        "婚礼系列与猫咪系列共享累计次数。"
+      ],
+      "milestones": [
+        { "count": 1, "title": "蘑菇王国新兵", "reward": "基础素材池", "description": "完成第一次有效刷卡。" },
+        { "count": 3, "title": "水管工", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
+        { "count": 5, "title": "耀西伙伴", "reward": "耀西徽记", "description": "展柜点亮耀西联动边框。" },
+        { "count": 10, "title": "库巴克星", "reward": "史诗概率 +4%", "description": "力量月亮掉落权重提升。" },
+        { "count": 20, "title": "超级马力欧", "reward": "限定展柜光效", "description": "解锁马力欧主题终极红蓝光效。" }
+      ]
+    }
+  },
+  "genericRewards": {
+    "drops": [
+      { "id": "common_token", "name": "纪念徽章", "rarity": "common", "probability": 45 },
+      { "id": "rare_token", "name": "稀有徽章", "rarity": "rare", "probability": 35 },
+      { "id": "epic_token", "name": "传说徽章", "rarity": "epic", "probability": 20 }
+    ],
+    "rules": [
+      "用于未归入四大主题的其他系列 amiibo。",
+      "每次有效刷卡计入累计次数。",
+      "可在展柜中手动 +1 / -1 校准累计次数。"
+    ],
+    "milestones": [
+      { "count": 1, "title": "初次相遇", "reward": "基础徽章池", "description": "完成第一次有效刷卡。" },
+      { "count": 5, "title": "收藏新星", "reward": "稀有徽章概率提升", "description": "继续收集更多系列。" },
+      { "count": 15, "title": "图鉴达人", "reward": "传说徽章概率提升", "description": "累计 15 次有效刷卡。" }
+    ]
+  },
+  "zhSeries": {
+    "Animal Crossing": "动物森友会",
+    "Super Smash Bros.": "任天堂明星大乱斗",
+    "Mario Sports Superstars": "马力欧运动超级明星",
+    "Legend Of Zelda": "塞尔达传说",
+    "Splatoon": "斯普拉遁",
+    "Super Mario Bros.": "超级马力欧兄弟",
+    "Super Mario": "超级马力欧",
+    "8-bit Mario": "8-bit 马力欧",
+    "My Mario Wooden Blocks": "我的马力欧木制积木",
+    "Super Nintendo World": "超级任天堂世界",
+    "The Legend of Zelda": "塞尔达传说",
+    "Metroid": "密特罗德",
+    "Kirby": "星之卡比",
+    "Pokemon": "宝可梦",
+    "Fire Emblem": "火焰之纹章",
+    "Monster Hunter": "怪物猎人",
+    "Street Fighter": "街头霸王",
+    "Others": "其他"
+  },
+  "zhNames": {
+    "Link - Archer": "林克（弓箭手）",
+    "Link - Rider": "林克（骑手）",
+    "Zelda": "塞尔达",
+    "Ganondorf - Tears of the Kingdom": "加侬多夫（王国之泪）",
+    "Link - Tears of the Kingdom": "林克（王国之泪）",
+    "Zelda - Tears of the Kingdom": "塞尔达（王国之泪）",
+    "Guardian": "守护者",
+    "Midna & Wolf Link": "米多娜与狼林克",
+    "Daruk": "达尔克尔",
+    "Mipha": "米法",
+    "Revali": "力巴尔",
+    "Urbosa": "乌尔波扎",
+    "Toon Link - The Wind Waker": "卡通林克（风之杖）",
+    "Link - Ocarina of Time": "林克（时之笛）",
+    "Link - Majora's Mask": "林克（姆吉拉的假面）",
+    "Link - Skyward Sword": "林克（御天之剑）",
+    "Zelda and Loftwing": "塞尔达与洛夫特鸟",
+    "Bokoblin": "波克布林",
+    "Ganondorf": "加侬多夫",
+    "Sheik": "希克",
+    "Toon Link": "卡通林克",
+    "Young Link": "幼年林克",
+    "Inkling Girl": "鱿鱼女孩",
+    "Inkling Boy": "鱿鱼男孩",
+    "Inkling Squid": "鱿鱼形态",
+    "Callie": "亚莉",
+    "Marie": "萤",
+    "Pearl": "姬",
+    "Marina": "饭田",
+    "Inkling - Yellow": "鱿鱼（黄色）",
+    "Shiver": "莎莎",
+    "Frye": "曼曼",
+    "Big Man": "鬼福",
+    "Octoling Girl": "章鱼女孩",
+    "Octoling Boy": "章鱼男孩",
+    "Smallfry": "小鲑鱼",
+    "Inkling Girl - Neon Pink": "鱿鱼女孩（霓虹粉）",
+    "Inkling Boy - Purple": "鱿鱼男孩（紫色）",
+    "Inkling Squid - Orange": "鱿鱼形态（橙色）",
+    "Isabelle": "西施惠",
+    "Isabelle - Summer Outfit": "西施惠（夏装）",
+    "Isabelle - Winter": "西施惠（冬装）",
+    "Tom Nook": "狸克",
+    "Tom Nook - Jacket": "狸克（夹克）",
+    "K.K. Slider": "K.K.",
+    "Mabel": "麻儿",
+    "Celeste": "傅珂",
+    "Blathers": "傅达",
+    "Timmy & Tommy": "豆狸与粒狸",
+    "Timmy": "豆狸",
+    "Tommy - Uniform": "粒狸（制服）",
+    "Resetti": "Mr. Resetti",
+    "Cyrus": "健兆",
+    "Reese": "莉咏",
+    "Kicks": "薛革",
+    "Daisy Mae": "曹卖",
+    "Flick": "龙克斯",
+    "Mario": "马力欧",
+    "Luigi": "路易吉",
+    "Peach": "桃花公主",
+    "Yoshi": "耀西",
+    "Bowser": "酷霸王",
+    "Rosalina": "罗莎塔",
+    "Wario": "瓦力欧",
+    "Daisy": "菊花公主",
+    "Boo": "害羞幽灵",
+    "Mario - Wedding": "马力欧（婚礼）",
+    "Peach - Wedding": "桃花公主（婚礼）",
+    "Bowser - Wedding": "酷霸王（婚礼）",
+    "Mario - Cat": "马力欧（猫）",
+    "Peach - Cat": "桃花公主（猫）",
+    "8-Bit Mario Modern Color": "8-bit 马力欧（现代配色）",
+    "Elephant Mario": "大象马力欧",
+    "Toad": "奇诺比奥",
+    "Donkey Kong": "森喜刚",
+    "Kirby": "卡比",
+    "Samus": "萨姆斯",
+    "Samus Aran": "萨姆斯·阿兰",
+    "Pikachu": "皮卡丘",
+    "Fox": "火狐",
+    "Link": "林克",
+    "Sonic": "索尼克",
+    "Mega Man": "洛克人",
+    "Pac-Man": "吃豆人",
+    "Ryu": "隆",
+    "Cloud": "克劳德",
+    "Steve": "史蒂夫",
+    "Sephiroth": "萨菲罗斯"
+  }
+}

@@ -1,0 +1,371 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ==========================================================================
+   Theme tokens — four themes via [data-theme]
+   ========================================================================== */
+
+:root,
+[data-theme='zelda'] {
+  --accent-rgb: 72 235 170;
+  --accent2-rgb: 245 208 111;
+  --halo-a: rgba(34, 122, 92, 0.34);
+  --halo-b: rgba(245, 208, 111, 0.11);
+  --halo-c: rgba(20, 80, 70, 0.22);
+}
+
+[data-theme='splatoon'] {
+  --accent-rgb: 255 79 184;
+  --accent2-rgb: 200 255 61;
+  --halo-a: rgba(255, 79, 184, 0.22);
+  --halo-b: rgba(200, 255, 61, 0.10);
+  --halo-c: rgba(120, 40, 200, 0.20);
+}
+
+[data-theme='acnh'] {
+  --accent-rgb: 110 231 200;
+  --accent2-rgb: 255 213 141;
+  --halo-a: rgba(72, 190, 170, 0.26);
+  --halo-b: rgba(255, 196, 120, 0.12);
+  --halo-c: rgba(30, 110, 120, 0.20);
+}
+
+[data-theme='mario'] {
+  --accent-rgb: 255 82 82;
+  --accent2-rgb: 76 141 255;
+  --halo-a: rgba(255, 70, 70, 0.22);
+  --halo-b: rgba(60, 120, 255, 0.15);
+  --halo-c: rgba(140, 30, 40, 0.20);
+}
+
+:root {
+  color-scheme: dark;
+  --stage-bg: #050507;
+  --panel: #0c0c13;
+  --panel-2: #11111a;
+  --line: rgba(255, 255, 255, 0.07);
+  --muted: #8b8b9e;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--stage-bg);
+  color: #f4f4f8;
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: rgb(var(--accent-rgb) / 0.3);
+  color: #fff;
+}
+
+/* Custom scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--accent-rgb) / 0.28) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--accent-rgb) / 0.24);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--accent-rgb) / 0.42);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ==========================================================================
+   Stage backdrop — pure black base with theme glows
+   ========================================================================== */
+
+.stage-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 12% -8%, var(--halo-a), transparent 62%),
+    radial-gradient(760px 480px at 92% 4%, var(--halo-b), transparent 60%),
+    radial-gradient(900px 620px at 55% 108%, var(--halo-c), transparent 65%),
+    #050507;
+  transition: background 0.6s ease;
+}
+
+.stage-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 20%, black, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 20%, black, transparent 72%);
+}
+
+/* ==========================================================================
+   Components
+   ========================================================================== */
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-white/[0.06] bg-[#0c0c13]/80 backdrop-blur-xl;
+  }
+
+  .panel-soft {
+    @apply rounded-xl border border-white/[0.05] bg-white/[0.025];
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-sm font-medium transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-[#05070a] shadow-accent-sm hover:brightness-110 active:scale-[0.98];
+  }
+
+  .btn-outline {
+    @apply btn border border-accent/35 bg-accent/[0.06] text-accent hover:bg-accent/[0.12] active:scale-[0.98];
+  }
+
+  .btn-soft {
+    @apply btn border border-white/[0.08] bg-white/[0.04] text-zinc-200 hover:border-white/[0.16] hover:bg-white/[0.07] active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply btn text-zinc-300 hover:bg-white/[0.06] hover:text-white active:scale-[0.98];
+  }
+
+  .btn-xs {
+    @apply rounded-lg px-2.5 py-1.5 text-xs;
+  }
+
+  .btn-danger {
+    @apply btn border border-rose-400/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.07] bg-white/[0.035] text-zinc-300 transition-all duration-150 hover:border-accent/40 hover:bg-accent/10 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .input-dark {
+    @apply w-full rounded-xl border border-white/[0.08] bg-black/40 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 transition focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20;
+  }
+
+  .select-dark {
+    @apply cursor-pointer appearance-none rounded-xl border border-white/[0.08] bg-[#0e0e16] bg-no-repeat px-3 py-2 pr-8 text-sm text-zinc-200 transition hover:border-white/[0.16] focus:border-accent/50 focus:outline-none focus:ring-2 focus:ring-accent/20;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b8b9e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.65rem center;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-zinc-300;
+  }
+
+  .chip-accent {
+    @apply inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent;
+  }
+
+  .section-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500;
+  }
+
+  .modal-card {
+    @apply relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0a0a12] shadow-[0_24px_90px_rgba(0,0,0,0.75)];
+  }
+
+  .modal-scroll {
+    @apply min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6;
+  }
+}
+
+/* ==========================================================================
+   Double-layer glowing diamond counter (no Unicode diamond glyphs)
+   ========================================================================== */
+
+.diamond-outer {
+  fill: rgb(var(--accent-rgb) / 0.06);
+  stroke: rgb(var(--accent-rgb) / 0.42);
+  stroke-width: 1.3;
+  transition: all 0.25s ease;
+}
+
+.diamond-inner {
+  fill: rgb(var(--accent-rgb) / 0.12);
+  stroke: rgb(var(--accent-rgb) / 0.5);
+  stroke-width: 0.9;
+  transition: all 0.25s ease;
+}
+
+.diamond-on .diamond-outer {
+  fill: rgb(var(--accent-rgb) / 0.18);
+  stroke: rgb(var(--accent-rgb));
+  filter: drop-shadow(0 0 4px rgb(var(--accent-rgb) / 0.75));
+}
+
+.diamond-on .diamond-inner {
+  fill: rgb(var(--accent-rgb));
+  stroke: #ffffff;
+  stroke-width: 0.8;
+  filter: drop-shadow(0 0 6px rgb(var(--accent-rgb) / 0.95));
+}
+
+.diamond-off .diamond-inner {
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .diamond-pulse {
+    animation: diamondPulse 1.9s ease-in-out infinite;
+  }
+}
+
+@keyframes diamondPulse {
+  0%,
+  100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgb(var(--accent-rgb) / 0.8));
+  }
+  50% {
+    opacity: 0.55;
+    filter: drop-shadow(0 0 10px rgb(var(--accent-rgb)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diamond-pulse {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   Theme switcher swatches (each carries its own data-theme tokens)
+   ========================================================================== */
+
+.theme-swatch {
+  position: relative;
+  height: 1.55rem;
+  width: 1.55rem;
+  border-radius: 999px;
+  border: 1.5px solid rgb(var(--accent-rgb) / 0.45);
+  background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.9), rgb(var(--accent2-rgb) / 0.85));
+  box-shadow: 0 0 0 0 transparent;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.theme-swatch:hover {
+  transform: translateY(-1px);
+}
+
+.theme-swatch.is-active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgb(var(--accent-rgb) / 0.28), 0 0 14px rgb(var(--accent-rgb) / 0.6);
+}
+
+/* ==========================================================================
+   Detail stage & misc effects
+   ========================================================================== */
+
+.detail-halo {
+  background:
+    radial-gradient(closest-side, rgb(var(--accent-rgb) / 0.26), transparent 72%),
+    radial-gradient(closest-side at 68% 70%, rgb(var(--accent2-rgb) / 0.14), transparent 70%);
+  filter: blur(6px);
+}
+
+.card-glow {
+  background: radial-gradient(closest-side, rgb(var(--accent-rgb) / 0.20), transparent 78%);
+}
+
+.image-fade-in {
+  animation: imageFade 0.35s ease both;
+}
+
+@keyframes imageFade {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.progress-stripe {
+  background-image: linear-gradient(
+    110deg,
+    rgb(var(--accent-rgb) / 0.65) 25%,
+    rgb(var(--accent-rgb) / 1) 45%,
+    rgb(var(--accent-rgb) / 0.65) 65%
+  );
+  background-size: 200% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .progress-stripe {
+    animation: progressStripe 1.6s linear infinite;
+  }
+}
+
+@keyframes progressStripe {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Vue transition helpers */
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.drawer-enter-from,
+.drawer-leave-to {
+  transform: translateX(100%);
+}
+
+.toast-enter-active,
+.toast-leave-active {
+  transition: all 0.22s ease;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.98);
+}

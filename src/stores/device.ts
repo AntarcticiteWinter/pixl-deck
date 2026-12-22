@@ -1,0 +1,671 @@
+import { reactive } from 'vue';
+import type { Amiibo, DeviceMode } from '../types';
+import type { AdapterKind, DeviceAdapter, DeviceInfo, DriveInfo, RemoteEntry } from '../services/ble/types';
+import { SerialMutex } from '../services/ble/mutex';
+import { DemoAdapter } from '../services/ble/demoAdapter';
+import {
+  getWebBluetoothUnsupportedReason,
+  WebBluetoothAdapter,
+} from '../services/ble/webBluetoothAdapter';
+import {
+  buildFixedBackupZip,
+  checkFixedFileExists,
+  DeviceLibraryError,
+  FileExistsError,
+  fixedFilePath,
+  isFirmwareBelow,
+  listDeviceBinCandidates,
+  listFixedFiles,
+  pickDrive,
+  readFixedFile,
+  reconcileFixed,
+  tempFilePath,
+  uploadFixedBin,
+  UploadVerifyError,
+  writeTempBin,
+  type CheckFixedResult,
+  type DeviceBinCandidate,
+  type FixedFileInfo,
+  type TempWriteResult,
+  type UploadFixedResult,
+} from '../services/ble/library';
+import { describeStatus, VfsCommandError, COMMON_NTAG215_SIZES } from '../services/ble/protocol';
+import { addBindingRecord, progressState, removeBindingRecord, syncBindingRecords } from './progress';
+import { pushToast } from './toasts';
+import { downloadBlob, timestampForFile } from '../utils/download';
+
+export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
+
+export interface FixedPresence {
+  exists: boolean;
+  checkedAt: number;
+  size?: number;
+  name?: string;
+}
+
+export interface ProgressInfo {
+  label: string;
+  done: number;
+  total: number;
+}
+
+export type BinSource =
+  | { kind: 'local'; file: File }
+  | { kind: 'device'; path: string; name: string; size?: number };
+
+export type BindOutcome =
+  | { ok: true; result: UploadFixedResult }
+  | { ok: false; reason: 'exists'; message: string }
+  | { ok: false; reason: 'error'; message: string };
+
+export type TempOutcome =
+  | { ok: true; result: TempWriteResult }
+  | { ok: false; reason: 'error'; message: string };
+
+export const deviceState = reactive({
+  mode: 'fixed' as DeviceMode,
+  status: 'disconnected' as ConnectionStatus,
+  adapterKind: null as AdapterKind | null,
+  deviceName: '',
+  info: null as DeviceInfo | null,
+  drives: [] as DriveInfo[],
+  drive: null as DriveInfo | null,
+  fixedDirExists: false,
+  busy: false,
+  busyLabel: '',
+  progress: null as ProgressInfo | null,
+  warning: '',
+  logs: [] as string[],
+  lastReconcileAt: 0,
+  fixedPresence: {} as Record<string, FixedPresence>,
+  lastUploadResult: null as (UploadFixedResult & { at: number }) | null,
+  lastTempResult: null as (TempWriteResult & { at: number; cardKey: string }) | null,
+  backupFiles: [] as FixedFileInfo[],
+});
+
+let adapter: DeviceAdapter | null = null;
+const opMutex = new SerialMutex();
+let intentionalDisconnect = false;
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function describeError(err: unknown): string {
+  if (err instanceof FileExistsError) return err.message;
+  if (err instanceof VfsCommandError) return `${err.message}（${describeStatus(err.status)}）`;
+  if (err instanceof DOMException) {
+    if (err.name === 'NotFoundError') return '已取消选择设备';
+    if (err.name === 'SecurityError') return '浏览器出于安全策略拒绝了蓝牙访问';
+    if (err.name === 'NetworkError') return '蓝牙连接失败或设备已断开';
+    return err.message || err.name;
+  }
+  return errorText(err);
+}
+
+function log(line: string): void {
+  const stamp = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  deviceState.logs.push(`${stamp} ${line}`);
+  if (deviceState.logs.length > 80) deviceState.logs.splice(0, deviceState.logs.length - 80);
+}
+
+function wireAdapterEvents(target: DeviceAdapter): void {
+  target.hooks = {
+    onLog: (line) => log(line),
+    onDisconnected: (reason) => {
+      // Ignore stale callbacks from an adapter we already replaced.
+      if (adapter !== target) return;
+      adapter = null;
+      handleConnectionLost(reason);
+    },
+  };
+}
+
+function handleConnectionLost(reason: string): void {
+  const wasIntentional = intentionalDisconnect;
+  intentionalDisconnect = false;
+  const previousLabel = deviceState.busyLabel;
+  deviceState.status = 'disconnected';
+  deviceState.adapterKind = null;
+  deviceState.info = null;
+  deviceState.drives = [];
+  deviceState.drive = null;
+  deviceState.fixedDirExists = false;
+  deviceState.busy = false;
+  deviceState.busyLabel = '';
+  deviceState.progress = null;
+  deviceState.fixedPresence = {};
+  deviceState.backupFiles = [];
+  if (wasIntentional) {
+    pushToast('info', '已断开 Pixl.js', '指令队列与连接状态已复位。');
+  } else {
+    pushToast(
+      'warning',
+      '设备连接已断开',
+      `${reason || '连接中断'}${previousLabel ? `（中断时正在：${previousLabel}）` : ''}。指令队列已复位，请重新连接并核对设备文件。`,
+      8000,
+    );
+  }
+}
+
+function resetTransportState(): void {
+  deviceState.status = 'disconnected';
+  deviceState.adapterKind = null;
+  deviceState.deviceName = '';
+  deviceState.info = null;
+  deviceState.drives = [];
+  deviceState.drive = null;
+  deviceState.fixedDirExists = false;
+  deviceState.busy = false;
+  deviceState.busyLabel = '';
+  deviceState.progress = null;
+  deviceState.warning = '';
+  deviceState.lastReconcileAt = 0;
+  deviceState.fixedPresence = {};
+  deviceState.backupFiles = [];
+}
+
+function requireAdapter(): DeviceAdapter {
+  if (!adapter || !adapter.connected) throw new Error('设备未连接');
+  return adapter;
+}
+
+function requireDrive(): DriveInfo {
+  if (!deviceState.drive) throw new Error('尚未选择可用磁盘');
+  return deviceState.drive;
+}
+
+async function withBusy<T>(label: string, task: () => Promise<T>): Promise<T> {
+  deviceState.busy = true;
+  deviceState.busyLabel = label;
+  deviceState.progress = null;
+  try {
+    return await task();
+  } finally {
+    deviceState.busy = false;
+    deviceState.busyLabel = '';
+    deviceState.progress = null;
+  }
+}
+
+function assertVariantFirmwareSupport(card: Pick<Amiibo, 'variant'>): void {
+  if (!card.variant) return;
+  const version = deviceState.info?.version;
+  if (version && isFirmwareBelow(version, '2.16.0')) {
+    throw new DeviceLibraryError(
+      `当前固件 ${version} 低于 2.16.0，不支持带 variant 的 Amiibo V3 卡片，请先升级 Pixl.js 固件后再绑定/写入。`,
+    );
+  }
+}
+
+async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<void> {
+  const info = await a.getVersion();
+  if (adapter !== a) return;
+  deviceState.info = info;
+  deviceState.deviceName = displayName;
+  deviceState.drive = null;
+  deviceState.drives = await a.listDrives();
+  if (adapter !== a) return;
+  const drive = pickDrive(deviceState.drives);
+  deviceState.drive = drive;
+  deviceState.status = 'connected';
+  deviceState.adapterKind = a.kind;
+  deviceState.warning = '';
+  deviceState.fixedPresence = {};
+  deviceState.backupFiles = [];
+  log(`固件 ${info.version || '未知'} · 磁盘 ${drive.label}: (${drive.name}) · 分片上限 ${info.maxChunkSize}B`);
+
+  try {
+    const reconciled = await reconcileFixed(a, drive.label, { ...progressState.bindings });
+    if (adapter !== a) return;
+    // Binding state is updated ONLY on an explicit 0x16 success (listed === true).
+    // A missing Fixed directory or a failed listing keeps previous bindings untouched.
+    if (reconciled.listed) {
+      await syncBindingRecords(reconciled.records);
+    }
+    deviceState.fixedDirExists = reconciled.listed;
+    deviceState.lastReconcileAt = Date.now();
+  } catch (err) {
+    deviceState.warning = `Fixed 目录对账失败：${describeError(err)}`;
+    pushToast('warning', '固定卡状态对账失败', deviceState.warning, 8000);
+  }
+
+  const via = a.kind === 'demo' ? 'Demo 模式' : '蓝牙';
+  pushToast(
+    'success',
+    `已连接 ${displayName}`,
+    `${via} · 固件 ${info.version || '未知'} · 盘符 ${drive.label}: · 分片 ${info.maxChunkSize}B`,
+  );
+}
+
+export async function connectReal(): Promise<void> {
+  if (deviceState.status !== 'disconnected') return;
+  const unsupported = getWebBluetoothUnsupportedReason();
+  if (unsupported) {
+    const detail =
+      unsupported === 'insecure-context'
+        ? 'Web Bluetooth 需要 HTTPS 或 localhost 安全上下文。请使用桌面版 Chrome / Edge 打开，或切换到 Demo 模式完整体验。'
+        : '当前浏览器不支持 Web Bluetooth（Safari、Firefox、iOS 均不支持）。请使用桌面版 Chrome / Edge，或切换到 Demo 模式完整体验。';
+    pushToast('warning', '当前环境无法使用 Web Bluetooth', detail, 9000);
+    return;
+  }
+
+  deviceState.status = 'connecting';
+  deviceState.adapterKind = 'ble';
+  deviceState.warning = '';
+  const next = new WebBluetoothAdapter();
+  wireAdapterEvents(next);
+  adapter = next;
+
+  // IMPORTANT: no await may happen before this call. WebBluetoothAdapter.connect()
+  // invokes navigator.bluetooth.requestDevice() synchronously inside the user gesture.
+  let connectPromise: Promise<void>;
+  try {
+    connectPromise = next.connect();
+  } catch (err) {
+    if (adapter === next) {
+      adapter = null;
+      resetTransportState();
+    }
+    pushToast('error', '蓝牙连接失败', describeError(err));
+    return;
+  }
+
+  try {
+    await connectPromise;
+    if (adapter !== next) return;
+    log(`已连接 ${next.kind === 'ble' ? 'BLE 设备' : 'Demo 设备'}`);
+    await opMutex.run(() => postConnectSetup(next, next.kind === 'ble' ? 'Pixl.js' : 'Pixl.js (Demo)'));
+  } catch (err) {
+    const wasCancel = err instanceof DOMException && err.name === 'NotFoundError';
+    if (adapter === next) {
+      adapter = null;
+      try {
+        await next.disconnect();
+      } catch {
+        /* ignore */
+      }
+      resetTransportState();
+    }
+    if (wasCancel) {
+      pushToast('info', '已取消选择蓝牙设备');
+    } else {
+      pushToast('error', '蓝牙连接失败', describeError(err), 8000);
+    }
+  }
+}
+
+export async function connectDemo(): Promise<void> {
+  if (deviceState.status !== 'disconnected') return;
+  deviceState.status = 'connecting';
+  deviceState.adapterKind = 'demo';
+  deviceState.warning = '';
+  const next = new DemoAdapter();
+  wireAdapterEvents(next);
+  adapter = next;
+  try {
+    await opMutex.run(async () => {
+      await next.connect();
+      if (adapter !== next) return;
+      await postConnectSetup(next, 'Pixl.js (Demo)');
+    });
+  } catch (err) {
+    if (adapter === next) {
+      adapter = null;
+      resetTransportState();
+    }
+    pushToast('error', 'Demo 设备连接失败', describeError(err));
+  }
+}
+
+export async function disconnectDevice(): Promise<void> {
+  const current = adapter;
+  if (!current) {
+    resetTransportState();
+    return;
+  }
+  intentionalDisconnect = true;
+  try {
+    await current.disconnect();
+  } catch (err) {
+    log(`断开连接时出错：${describeError(err)}`);
+  }
+  // Adapter normally fires onDisconnected synchronously; clean up if it did not.
+  if (adapter === current) {
+    adapter = null;
+    handleConnectionLost('已断开连接');
+  }
+}
+
+export function setMode(mode: DeviceMode): void {
+  if (deviceState.mode === mode) return;
+  deviceState.mode = mode;
+  if (mode === 'temp') {
+    pushToast(
+      'info',
+      '已切换到临时新卡模式',
+      '仅操作根目录 _temp_spin.bin，绝不触碰 Fixed 目录。切换前请确认 Switch 已完成写入、Pixl.js 已回写落盘。',
+      6000,
+    );
+  } else {
+    pushToast(
+      'info',
+      '已切换到固定卡模式',
+      '切换卡片或断开前，请等待 Switch 完成写入且 Pixl.js 回写落盘，避免《斯普拉遁》《大乱斗》等作品丢失进度。',
+      6000,
+    );
+  }
+}
+
+/* ------------------------------ reconcile -------------------------------- */
+
+export async function reconcileNow(): Promise<void> {
+  if (deviceState.busy) return;
+  try {
+    await opMutex.run(() =>
+      withBusy('正在对账 Fixed 目录…', async () => {
+        const a = requireAdapter();
+        const d = requireDrive();
+        const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings });
+        deviceState.lastReconcileAt = Date.now();
+        if (!reconciled.listed) {
+          // 0x16 did not return a real listing: keep local bindings and all progress untouched.
+          deviceState.fixedDirExists = false;
+          pushToast(
+            'info',
+            '未取得 Fixed 目录列表',
+            '设备上尚无 Fixed 目录或 0x16 未成功返回；本地绑定态与刷卡进度保持不变，首次绑定时会自动创建目录。',
+            6500,
+          );
+          return;
+        }
+        // Only unbinds files that disappeared; counts / daily records / favorites are never deleted.
+        await syncBindingRecords(reconciled.records);
+        deviceState.fixedDirExists = true;
+        deviceState.fixedPresence = {};
+        deviceState.warning = '';
+        pushToast('success', '已同步固定卡状态', `Fixed 中共 ${reconciled.records.length} 张已绑定的 amiibo 卡片；本地刷卡次数与收藏保持完整`);
+      }),
+    );
+  } catch (err) {
+    pushToast('error', '对账失败', describeError(err), 8000);
+  }
+}
+
+async function refreshDrivesLocked(a: DeviceAdapter): Promise<DriveInfo> {
+  const drives = await a.listDrives();
+  deviceState.drives = drives;
+  const drive = pickDrive(drives);
+  deviceState.drive = drive;
+  return drive;
+}
+
+/** Fresh 0x16 case-insensitive existence check. Keeps binding state in sync with the device. */
+export async function checkFixedFile(card: Pick<Amiibo, 'key'>): Promise<CheckFixedResult | null> {
+  if (!adapter || deviceState.status !== 'connected') return null;
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在核对固定卡文件…', async () => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        const res = await checkFixedFileExists(a, d.label, card.key);
+        if (!res.listed) {
+          // No real 0x16 listing (e.g. Fixed directory absent): do not mutate binding state.
+          deviceState.fixedDirExists = false;
+          return res;
+        }
+        deviceState.fixedPresence[card.key] = {
+          exists: res.exists,
+          checkedAt: Date.now(),
+          ...(res.entry ? { size: res.entry.size, name: res.entry.name } : {}),
+        };
+        deviceState.fixedDirExists = res.dirExists;
+        // Mirror changes so local bindings never drift from the device.
+        if (res.exists && !progressState.bindings[card.key]) {
+          const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings });
+          if (reconciled.listed) {
+            await syncBindingRecords(reconciled.records);
+            deviceState.fixedDirExists = reconciled.dirExists;
+          }
+        } else if (!res.exists && progressState.bindings[card.key]) {
+          // Unbind only: scan progress (count / daily / favorites) stays in its own store untouched.
+          await removeBindingRecord(card.key);
+        }
+        return res;
+      }),
+    );
+  } catch (err) {
+    pushToast('error', '核对固定卡失败', describeError(err), 8000);
+    return null;
+  }
+}
+
+/* ------------------------------ fixed binding ----------------------------- */
+
+async function readSourceBytes(a: DeviceAdapter, source: BinSource): Promise<{ bytes: Uint8Array; label: string }> {
+  if (source.kind === 'local') {
+    if (source.file.size === 0) throw new DeviceLibraryError('所选 .bin 文件为空');
+    return { bytes: new Uint8Array(await source.file.arrayBuffer()), label: source.file.name };
+  }
+  const bytes = await a.readFile(source.path);
+  if (bytes.length === 0) throw new DeviceLibraryError('设备上的 .bin 文件为空');
+  return { bytes, label: source.path };
+}
+
+function warnIfUncommonDumpSize(bytes: Uint8Array, label: string): void {
+  const known = COMMON_NTAG215_SIZES as readonly number[];
+  if (!known.includes(bytes.length)) {
+    pushToast(
+      'warning',
+      '文件大小不是常见 NTAG215 dump',
+      `${label} 为 ${bytes.length}B（常见规格 532 / 540 / 572B）。仍会继续尝试写入，如 Switch 报错请更换合法 dump。`,
+      6500,
+    );
+  }
+}
+
+export async function bindFixedCard(card: Amiibo, source: BinSource): Promise<BindOutcome> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, reason: 'error', message };
+  }
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在写入固定卡…', async (): Promise<BindOutcome> => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        assertVariantFirmwareSupport(card);
+        const { bytes, label } = await readSourceBytes(a, source);
+        warnIfUncommonDumpSize(bytes, label);
+        try {
+          const result = await uploadFixedBin(a, d.label, card.key, bytes, {
+            onProgress: (written, total) => {
+              deviceState.progress = { label: '写入 .bin', done: written, total };
+            },
+          });
+          await addBindingRecord(result.binding);
+          deviceState.fixedDirExists = true;
+          deviceState.fixedPresence[card.key] = {
+            exists: true,
+            checkedAt: Date.now(),
+            size: result.binding.size,
+            name: result.binding.fileName,
+          };
+          deviceState.lastUploadResult = { ...result, at: Date.now() };
+          deviceState.warning = '';
+          const details: string[] = [`${fixedFilePath(d.label, card.key)}（${result.binding.size}B）`];
+          if (result.sizeNote) details.push(result.sizeNote);
+          pushToast('success', '固定卡已绑定', details.join(' · '), 6000);
+          if (result.metaWarning) pushToast('warning', '元信息写入警告（不影响绑定）', result.metaWarning, 8000);
+          return { ok: true, result };
+        } catch (err) {
+          if (err instanceof FileExistsError) {
+            deviceState.fixedPresence[card.key] = {
+              exists: true,
+              checkedAt: Date.now(),
+              size: err.existingSize,
+              name: err.existingName,
+            };
+            const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings }).catch(() => null);
+            if (reconciled?.listed) {
+              await syncBindingRecords(reconciled.records);
+              deviceState.fixedDirExists = reconciled.dirExists;
+            }
+            pushToast(
+              'warning',
+              '固定卡已存在，已禁止覆盖',
+              `${err.path}（${err.existingSize}B）受到保护。未修改任何字节；请直接使用该卡片，并在 OLED 上切换到对应路径、确认 Auto Randomize 已关闭。`,
+              9000,
+            );
+            return { ok: false, reason: 'exists', message: err.message };
+          }
+          if (err instanceof UploadVerifyError || err instanceof DeviceLibraryError || err instanceof VfsCommandError) {
+            pushToast('error', '固定卡绑定失败', describeError(err), 8500);
+            return { ok: false, reason: 'error', message: err.message };
+          }
+          const message = describeError(err);
+          pushToast('error', '固定卡绑定失败', message, 8500);
+          return { ok: false, reason: 'error', message };
+        }
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    pushToast('error', '操作失败', message, 8500);
+    return { ok: false, reason: 'error', message };
+  }
+}
+
+/* ----------------------------- temp new card ------------------------------ */
+
+export async function writeTempCard(card: Amiibo, source: BinSource): Promise<TempOutcome> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, reason: 'error', message };
+  }
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在写入临时新卡…', async (): Promise<TempOutcome> => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        assertVariantFirmwareSupport(card);
+        const { bytes, label } = await readSourceBytes(a, source);
+        warnIfUncommonDumpSize(bytes, label);
+        try {
+          const result = await writeTempBin(a, d.label, bytes, (written, total) => {
+            deviceState.progress = { label: '写入 _temp_spin.bin', done: written, total };
+          });
+          deviceState.lastTempResult = { ...result, at: Date.now(), cardKey: card.key };
+          const details = [`${result.path}（${result.size}B）`];
+          if (result.sizeNote) details.push(result.sizeNote);
+          details.push('不会触碰 Fixed 目录；使用后请等待 Switch 写入完成、Pixl.js 回写落盘后再切卡。');
+          pushToast('success', '临时新卡已写入', details.join(' · '), 7000);
+          pushToast(
+            'info',
+            '临时新卡使用提示',
+            '《塞尔达》突破每日限制：请在 Pixl.js OLED 上开启 Auto Rand.（自动随机 UUID）；《斯普拉遁》《大乱斗》等写进度游戏请优先使用固定卡模式。',
+            8000,
+          );
+          return { ok: true, result };
+        } catch (err) {
+          pushToast('error', '临时新卡写入失败', describeError(err), 8500);
+          return { ok: false, reason: 'error', message: describeError(err) };
+        }
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    pushToast('error', '临时新卡写入失败', message, 8500);
+    return { ok: false, reason: 'error', message };
+  }
+}
+
+/* -------------------------------- backups --------------------------------- */
+
+export async function downloadFixedCard(fileName: string): Promise<void> {
+  if (!adapter || deviceState.status !== 'connected') {
+    pushToast('warning', '尚未连接设备', '请先连接 Pixl.js 或切换到 Demo 模式');
+    return;
+  }
+  try {
+    await opMutex.run(() =>
+      withBusy(`正在读取 ${fileName}…`, async () => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        const bytes = await readFixedFile(a, d.label, fileName);
+        downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' }), fileName);
+        pushToast('success', '已导出单卡备份', `${fileName}（${bytes.length}B）`);
+      }),
+    );
+  } catch (err) {
+    pushToast('error', '导出失败', describeError(err), 8000);
+  }
+}
+
+export async function refreshBackupFiles(): Promise<void> {
+  if (!adapter || deviceState.status !== 'connected') return;
+  try {
+    await opMutex.run(async () => {
+      const a = requireAdapter();
+      const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+      deviceState.backupFiles = await listFixedFiles(a, d.label);
+    });
+  } catch (err) {
+    pushToast('error', '读取 Fixed 文件列表失败', describeError(err), 8000);
+  }
+}
+
+export async function exportBackupZip(): Promise<void> {
+  if (!adapter || deviceState.status !== 'connected') {
+    pushToast('warning', '尚未连接设备', '请先连接 Pixl.js 或切换到 Demo 模式');
+    return;
+  }
+  if (deviceState.busy) return;
+  try {
+    await opMutex.run(() =>
+      withBusy('正在打包 Fixed 备份…', async () => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        const result = await buildFixedBackupZip(a, d.label, (done, total, name) => {
+          deviceState.progress = { label: `读取 ${name}`, done, total };
+        });
+        const fileName = `pixldeck-fixed-backup-${timestampForFile()}.zip`;
+        downloadBlob(result.blob, fileName);
+        pushToast('success', `已导出备份 ${fileName}`, `包含 ${result.count} 个文件${result.failed.length ? `；${result.failed.length} 个读取失败` : ''}`);
+        if (result.failed.length) {
+          pushToast('warning', '部分文件未能加入备份', result.failed.map((f) => `${f.name}: ${f.error}`).join('；'), 9000);
+        }
+      }),
+    );
+  } catch (err) {
+    pushToast('error', '打包备份失败', describeError(err), 8000);
+  }
+}
+
+/* -------------------------- device .bin candidates ------------------------ */
+
+export async function scanDeviceBins(): Promise<DeviceBinCandidate[]> {
+  if (!adapter || deviceState.status !== 'connected') return [];
+  try {
+    return await opMutex.run(() => withBusy('正在扫描设备上的 .bin…', async () => {
+      const a = requireAdapter();
+      const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+      return listDeviceBinCandidates(a, d.label);
+    }));
+  } catch (err) {
+    pushToast('error', '扫描设备文件失败', describeError(err), 8000);
+    return [];
+  }
+}
+
+export function tempPathHint(): string {
+  return deviceState.drive ? tempFilePath(deviceState.drive.label) : 'E:/_temp_spin.bin';
+}
+
+export function fixedPathHint(key: string): string {
+  return deviceState.drive ? fixedFilePath(deviceState.drive.label, key) : `E:/Fixed/${key}.bin`;
+}
+
+export type { RemoteEntry };
