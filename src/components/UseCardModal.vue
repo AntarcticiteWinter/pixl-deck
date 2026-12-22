@@ -143,6 +143,15 @@ watch(
   { immediate: true },
 );
 
+// The "fresh UID every push" option must never stick across openings/cards:
+// accidentally leaving it on would silently replace a saved amiibo's identity.
+watch(
+  () => [props.open, props.card?.key] as const,
+  () => {
+    freshUid.value = false;
+  },
+);
+
 async function onDirectAction(): Promise<void> {
   const card = props.card;
   if (!card || busy.value) return;
@@ -211,7 +220,11 @@ async function onClearCached(): Promise<void> {
   if (!card || busy.value) return;
   await clearCachedDump(card.key);
   await refreshDumpMeta();
-  pushToast('info', '已清除本卡直刷缓存', '只删除了浏览器 IndexedDB 中的 540B 副本，设备上的文件未被触碰。');
+  pushToast(
+    'info',
+    '已清除本卡直刷缓存',
+    '只删除了浏览器 IndexedDB 中的 540B 副本，设备上的文件未被触碰；若这是唯一副本，下次签发会得到新 UID。',
+  );
 }
 
 function onUseFixed(): void {
@@ -400,6 +413,10 @@ function onBindTemp(): void {
               </button>
             </template>
           </div>
+
+          <p class="text-[10px] leading-relaxed text-zinc-500">
+            同一浏览器再次直刷会复用这份 540B（同一 UID），游戏会认作同一张 amiibo；请勿清除站点数据或换浏览器，否则该 UID 无法恢复。写进度游戏请用下方固定卡。
+          </p>
 
           <p v-if="card.variant" class="flex gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/90">
             <AlertTriangle :size="12" class="mt-0.5 shrink-0" />
