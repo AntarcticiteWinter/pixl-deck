@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { AlertTriangle, CheckCircle2, HardDrive, Loader2, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
+import { AlertTriangle, CheckCircle2, HardDrive, Loader2, Moon, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
 import type { Amiibo } from '../types';
 import BaseModal from './BaseModal.vue';
 import {
@@ -372,6 +372,12 @@ function close(): void {
         </div>
         <p class="mt-1.5 text-[10px] leading-relaxed text-zinc-500">
           自动规范前导 / 尾随斜杠（支持 <span class="font-mono">amiidb</span>、<span class="font-mono">/amiidb/</span> 等写法）并校验固件文件夹路径长度上限；路径均指 Pixl.js 设备内部，不是本机目录。
+        </p>
+        <p class="mt-1.5 flex items-start gap-1.5 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-2.5 py-2 text-[10px] leading-relaxed text-amber-300/90">
+          <Moon :size="12" class="mt-0.5 shrink-0" />
+          <span>
+            注意：设备的自动休眠只被按键和 NFC 读卡重置，蓝牙传输不算活动。批量读取前请在设备「设置 → 休眠时间（Sleep Timer）」里调大或关掉，否则几分钟就会中断。中断也不丢进度——已读的文件下次自动跳过。
+          </span>
         </p>
         <p v-if="dirError" class="mt-1 text-[10px] text-rose-300">{{ dirError }}</p>
       </div>
