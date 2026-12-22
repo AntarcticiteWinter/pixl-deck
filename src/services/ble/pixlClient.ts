@@ -143,21 +143,46 @@ export class PixlBleClient {
     this.detachCurrentDevice();
     this.resetTransport('重新连接');
 
-    const server = await device.gatt.connect();
-    this.device = device;
-    device.addEventListener('gattserverdisconnected', this.onDisconnectBound);
-    this.disconnectEventBound = true;
-    try {
-      const service = await server.getPrimaryService(NUS_SERVICE_UUID);
-      const tx = (await service.getCharacteristic(NUS_TX_CHAR_UUID)) as TxCharacteristic;
-      const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
-      await rx.startNotifications();
-      rx.addEventListener('characteristicvaluechanged', this.onNotificationBound);
-      this.txChar = tx;
-      this.rxChar = rx;
-    } catch (err) {
-      this.cleanupGattOnly();
-      throw new Error(`初始化 NUS 服务失败：${errorMessage(err)}`);
+    // Right after an app switch / sleep / prior disconnect the peripheral often accepts
+    // gatt.connect() but drops before service discovery completes. Retry a few times.
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        if (!device.gatt.connected) await device.gatt.connect();
+        const server = device.gatt;
+        const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+        const tx = (await service.getCharacteristic(NUS_TX_CHAR_UUID)) as TxCharacteristic;
+        const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
+        await rx.startNotifications();
+        rx.addEventListener('characteristicvaluechanged', this.onNotificationBound);
+        this.device = device;
+        device.addEventListener('gattserverdisconnected', this.onDisconnectBound);
+        this.disconnectEventBound = true;
+        this.txChar = tx;
+        this.rxChar = rx;
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err;
+        const message = errorMessage(err);
+        const dropped = message.includes('disconnected') || message.includes('Cannot retrieve');
+        if (!dropped) {
+          this.cleanupGattOnly();
+          throw new Error(`初始化 NUS 服务失败：${errorMessage(err)}`);
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
+        try {
+          if (device.gatt.connected) device.gatt.disconnect();
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    if (lastError) {
+      throw new Error(
+        `初始化 NUS 服务失败：${errorMessage(lastError)}；设备可能刚切换应用 / 休眠或离开范围 —— ` +
+          '请在 OLED 上重新进入目标应用并保持亮屏后再连接（网页已自动重试 3 次）',
+      );
     }
 
     this.log(`已连接 ${device.name || 'Pixl.js'}`);

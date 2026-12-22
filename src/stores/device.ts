@@ -45,14 +45,38 @@ import {
 } from '../services/ble/batch';
 import { hexToUint32, parseAmiiboKey } from '../services/amiibo/normalize';
 import { generateAmiiboDump, type GeneratedAmiiboDump } from '../services/amiibo/keyGenerator';
-import { saveCachedDump } from '../services/amiibo/dumpCache';
+import { saveCachedDump, dumpMatchesCard } from '../services/amiibo/dumpCache';
 import { addBindingRecord, progressState, removeBindingRecord, syncBindingRecords } from './progress';
 import { getKeyMaterial, importKeyRetailBytes, keyRetailState } from './keyRetail';
 import { settings } from './settings';
 import { pushToast } from './toasts';
+import { consumeAutoClaim } from './autoClaim';
+import { getKvValue, putKvValue } from '../services/db';
 import { downloadBlob, timestampForFile } from '../utils/download';
 
 export const KEY_FILE_NAME = 'key_retail.bin';
+
+/* ------------------------- inventory memoization -------------------------- */
+
+const INVENTORY_SEEN_KEY = 'inventory-seen-v1';
+/** `${path}|${size}` -> card key. Skips BLE file re-reads on every connect after the first. */
+const inventorySeenFiles = new Map<string, string>();
+let inventorySeenLoaded = false;
+
+async function ensureInventorySeenLoaded(): Promise<void> {
+  if (inventorySeenLoaded) return;
+  inventorySeenLoaded = true;
+  const raw = await getKvValue<Record<string, string>>(INVENTORY_SEEN_KEY);
+  if (raw) {
+    for (const [memoKey, cardKey] of Object.entries(raw)) {
+      inventorySeenFiles.set(memoKey, cardKey);
+    }
+  }
+}
+
+function persistInventorySeen(): void {
+  void putKvValue(INVENTORY_SEEN_KEY, Object.fromEntries(inventorySeenFiles));
+}
 
 export interface KeyFileInfo {
   checked: boolean;
@@ -295,6 +319,44 @@ function assertVariantFirmwareSupport(card: Pick<Amiibo, 'variant'>): void {
   }
 }
 
+/**
+ * One-shot auto-claim executor: reads `Fixed/<key>.bin` from the freshly connected device
+ * and caches it for AmiiboLink direct push. Read-only on the device. Runs inside the
+ * connect mutex right after the inventory scan, when a card modal armed the claim.
+ */
+async function runAutoClaimLocked(a: DeviceAdapter, driveLabel: string, key: string): Promise<void> {
+  try {
+    const bytes = await withBusy(`正在自动认领 ${key}.bin…`, () => readFixedFile(a, driveLabel, `${key}.bin`));
+    if (bytes.length !== 540 || !dumpMatchesCard(bytes, key)) {
+      pushToast(
+        'warning',
+        '自动认领未完成',
+        `设备内 ${key}.bin（${bytes.length}B）不是这张卡的有效 540B 数据，已跳过。`,
+        9000,
+      );
+      return;
+    }
+    const ok = await saveCachedDump(key, bytes, 'device');
+    if (ok) {
+      pushToast(
+        'success',
+        '已自动认领该卡',
+        `${key} 的 540B 数据已缓存（同一 UID）。把 OLED 切到 AmiiboLink 应用后，点「立即直刷」即可（蓝牙会自动切换通道）。`,
+        10000,
+      );
+    } else {
+      pushToast('error', '自动认领失败', '已读取设备数据但写入浏览器缓存失败，请检查存储权限或剩余空间。', 9000);
+    }
+  } catch (err) {
+    pushToast(
+      'warning',
+      '设备里没有这张卡',
+      `自动认领未找到 ${key}.bin：${describeError(err)}。若设备上没有这张卡，请在卡片弹窗导入 .bin 备份，或加载 key_retail.bin 本地签发。`,
+      11000,
+    );
+  }
+}
+
 async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<void> {
   const info = await a.getVersion();
   if (adapter !== a) return;
@@ -335,14 +397,18 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
   }
 
-  // Inventory: learn which catalog cards the device already holds. /Fixed is parsed from
+  // Inventory: learn which cards the device already holds. /Fixed is parsed from
   // <key>.bin names (no reads); numbered slot files (/amiibo/data/00.bin, /amiibolink/...)
   // are read once to parse their plaintext ID and are cached for direct push.
+  // A persistent path|size -> key memo skips re-reading files already seen, so every
+  // connect after the first is much faster.
+  await ensureInventorySeenLoaded();
   try {
     deviceState.busy = true;
     deviceState.busyLabel = '正在识别设备已有卡片…';
     deviceState.progress = null;
     const inventory = await scanDeviceInventory(a, drive.label, {
+      seenFiles: inventorySeenFiles,
       onProgress: (done, total, current) => {
         deviceState.progress = { label: current ? `识别 ${current}` : '设备卡片库存', done, total };
       },
@@ -352,6 +418,7 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
       },
     });
     if (adapter !== a) return;
+    persistInventorySeen();
     for (const [key, binding] of Object.entries(progressState.bindings)) {
       if (!inventory.cards[key]) {
         inventory.cards[key] = {
@@ -372,6 +439,13 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     deviceState.busy = false;
     deviceState.busyLabel = '';
     deviceState.progress = null;
+  }
+
+  // One-shot auto-claim: a card modal armed this key; read it now and cache for direct push.
+  const pendingClaim = consumeAutoClaim();
+  if (pendingClaim) {
+    await runAutoClaimLocked(a, drive.label, pendingClaim);
+    if (adapter !== a) return;
   }
 
   const via = a.kind === 'demo' ? 'Demo 模式' : '蓝牙';

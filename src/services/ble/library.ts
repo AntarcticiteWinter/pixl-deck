@@ -625,6 +625,13 @@ export interface DeviceInventoryScanOptions {
   dirs?: readonly string[];
   /** Max number of non-Fixed slot files read per scan (dumps are tiny; this only caps latency). */
   maxReads?: number;
+  /**
+   * Persistent memo of already-read files (`${path}|${size}` keys). Files present in the set
+   * are skipped WITHOUT re-reading (their parsed dump is already cached), which makes every
+   * connect after the first dramatically faster. The `/amiibolink` slots are always re-read:
+   * their contents legitimately change via direct push / phone apps at constant size.
+   */
+  seenFiles?: Map<string, string>;
   onProgress?: (done: number, total: number, current: string) => void;
   /** Called for every file whose bytes were read (Fixed files are not read). */
   onDump?: (key: string, bytes: Uint8Array, entry: DeviceInventoryEntry) => void | Promise<void>;
@@ -650,6 +657,8 @@ export async function scanDeviceInventory(
     path: string;
     name: string;
     size: number;
+    memoKey: string;
+    memoizable: boolean;
   }
   const pending: PendingRead[] = [];
 
@@ -676,7 +685,19 @@ export async function scanDeviceInventory(
         }
         continue;
       }
-      pending.push({ dir, path, name: entry.name, size: entry.size });
+      // Memoized files skip the (slow) BLE read entirely: their dump is already cached
+      // locally and their size is unchanged. AmiiboLink slots always re-read because their
+      // contents legitimately change via direct push / phone apps at a constant size.
+      const memoizable = dir !== '/amiibolink';
+      const memoKey = `${path}|${entry.size}`;
+      const seenKey = memoizable ? options.seenFiles?.get(memoKey) : undefined;
+      if (seenKey) {
+        if (!cards[seenKey]) {
+          cards[seenKey] = { key: seenKey, path, name: entry.name, size: entry.size, dir };
+        }
+        continue;
+      }
+      pending.push({ dir, path, name: entry.name, size: entry.size, memoKey, memoizable });
     }
   }
 
@@ -694,6 +715,9 @@ export async function scanDeviceInventory(
         continue;
       }
       const key = normalizeAmiiboId(id.head, id.tail, id.variant);
+      if (item.memoizable && options.seenFiles) {
+        options.seenFiles.set(item.memoKey, key);
+      }
       const existing = cards[key];
       const entry: DeviceInventoryEntry = existing ?? {
         key,

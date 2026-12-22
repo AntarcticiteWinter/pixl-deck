@@ -129,24 +129,48 @@ export class AmiibolinkBleClient implements DirectLinkClient {
 
   private async setupGatt(device: BluetoothDevice): Promise<void> {
     if (!device.gatt) throw new Error('设备不提供 GATT 服务');
-    const server = await device.gatt.connect();
-    this.device = device;
-    device.addEventListener('gattserverdisconnected', this.onDisconnectBound);
-    try {
-      const service = await server.getPrimaryService(NUS_SERVICE_UUID);
-      const tx = (await service.getCharacteristic(NUS_TX_CHAR_UUID)) as TxCharacteristic;
-      const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
-      await rx.startNotifications();
-      rx.addEventListener('characteristicvaluechanged', this.onNotifyBound);
-      this.tx = tx;
-      this.rx = rx;
-      this.connectedFlag = true;
-      this.replyMode = 'sniff';
-      this.rxBuf = new Uint8Array(0);
-    } catch (err) {
-      this.cleanupAfterFailedConnect();
-      throw new Error(`初始化 NUS 服务失败：${errorMessage(err)}`);
+    let lastError: unknown = null;
+    // Right after an app switch / sleep / prior disconnect the peripheral often accepts
+    // gatt.connect() but drops before service discovery completes. Retry a few times:
+    // each attempt re-establishes GATT, rediscovers NUS and (on success) wires notifications.
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        if (!device.gatt.connected) await device.gatt.connect();
+        const server = device.gatt;
+        const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+        const tx = (await service.getCharacteristic(NUS_TX_CHAR_UUID)) as TxCharacteristic;
+        const rx = await service.getCharacteristic(NUS_RX_CHAR_UUID);
+        await rx.startNotifications();
+        rx.addEventListener('characteristicvaluechanged', this.onNotifyBound);
+        this.device = device;
+        device.addEventListener('gattserverdisconnected', this.onDisconnectBound);
+        this.tx = tx;
+        this.rx = rx;
+        this.connectedFlag = true;
+        this.replyMode = 'sniff';
+        this.rxBuf = new Uint8Array(0);
+        return;
+      } catch (err) {
+        lastError = err;
+        const message = errorMessage(err);
+        const dropped = message.includes('disconnected') || message.includes('Cannot retrieve');
+        if (!dropped) {
+          this.cleanupAfterFailedConnect();
+          throw new Error(`初始化 NUS 服务失败：${errorMessage(err)}`);
+        }
+        // Device is still settling — give it a moment, then reconnect from scratch.
+        await delay(450 * (attempt + 1));
+        try {
+          if (device.gatt.connected) device.gatt.disconnect();
+        } catch {
+          /* ignore */
+        }
+      }
     }
+    throw new Error(
+      `初始化 NUS 服务失败：${errorMessage(lastError)}；设备可能刚切换应用 / 休眠或离开范围 —— ` +
+        '请在 OLED 上重新进入 AmiiboLink 并保持亮屏后再连接（网页已自动重试 3 次）',
+    );
   }
 
   private cleanupAfterFailedConnect(): void {

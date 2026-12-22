@@ -36,6 +36,9 @@ const candidates = ref<DeviceBinCandidate[]>([]);
 const selectedPath = ref('');
 const reading = ref(false);
 const busyAction = ref(false);
+const claimingAll = ref(false);
+const claimAllProgress = ref('');
+const claimAllSummary = ref('');
 const error = ref('');
 const recognized = ref<Amiibo | null>(null);
 const createdCustom = ref(false);
@@ -62,7 +65,7 @@ const candidateIsTarget = computed(() => {
   const t = targetPath.value;
   return Boolean(c && t && c.path.toLowerCase() === t.toLowerCase());
 });
-const busy = computed(() => scanning.value || reading.value || busyAction.value || deviceState.busy);
+const busy = computed(() => scanning.value || reading.value || busyAction.value || claimingAll.value || deviceState.busy);
 
 watch(
   () => props.open,
@@ -74,6 +77,7 @@ watch(
     recognized.value = null;
     createdCustom.value = false;
     error.value = '';
+    claimAllSummary.value = '';
     selectedPrefixes.value = COMMON_DIRS.map((d) => d.prefix);
     customDir.value = '';
     dirError.value = '';
@@ -144,51 +148,110 @@ function selectCandidate(path: string): void {
   resetIdentification();
 }
 
+/** Reads one candidate, resolves its catalog/custom card and caches the dump. */
+async function readCandidateCard(
+  candidate: DeviceBinCandidate,
+): Promise<{ card: Amiibo; madeCustom: boolean } | null> {
+  const bytes = await readDeviceFile(candidate.path);
+  if (!bytes) return null;
+  const id = parseAmiiboIdFromDump(bytes);
+  if (!id) return null;
+  const key = normalizeAmiiboId(id.head, id.tail, id.variant);
+  let card = findCatalogCard(key);
+  let madeCustom = false;
+  if (!card) {
+    const fallbackName = candidate.name.replace(/\.bin$/i, '').trim() || '设备卡片';
+    card = await addCustomCard({
+      head: id.head,
+      tail: id.tail,
+      variant: id.variant,
+      name: fallbackName,
+      amiiboSeries: 'Others',
+      type: 'Figure',
+    });
+    madeCustom = true;
+    pushToast('info', '图鉴中未找到该 ID', `已自动创建自定义卡「${fallbackName}」，可在之后补全信息。`, 6000);
+  }
+  // Cache the 540B dump for AmiiboLink direct push (when it matches the card ID).
+  await saveCachedDump(card.key, bytes, 'device');
+  rememberDeviceCard({
+    key: card.key,
+    path: candidate.path,
+    name: candidate.name,
+    size: bytes.length,
+    dir: candidate.dir,
+  });
+  return { card, madeCustom };
+}
+
 async function identify(): Promise<void> {
   const candidate = selectedCandidate.value;
   if (!candidate || reading.value) return;
   reading.value = true;
   error.value = '';
   try {
-    // 0x12 r → 0x14 → 0x13
-    const bytes = await readDeviceFile(candidate.path);
-    if (!bytes) return;
-    const id = parseAmiiboIdFromDump(bytes);
-    if (!id) {
+    const found = await readCandidateCard(candidate);
+    if (!found) {
       error.value = '无法从该文件 0x54–0x5F 读取 Amiibo ID（可能不是标准 amiibo .bin）。';
       return;
     }
-    const key = normalizeAmiiboId(id.head, id.tail, id.variant);
-    let card = findCatalogCard(key);
-    let madeCustom = false;
-    if (!card) {
-      const fallbackName = candidate.name.replace(/\.bin$/i, '').trim() || '设备卡片';
-      card = await addCustomCard({
-        head: id.head,
-        tail: id.tail,
-        variant: id.variant,
-        name: fallbackName,
-        amiiboSeries: 'Others',
-        type: 'Figure',
-      });
-      madeCustom = true;
-      pushToast('info', '图鉴中未找到该 ID', `已自动创建自定义卡「${fallbackName}」，可在之后补全信息。`, 6000);
-    }
-    // Cache the 540B dump for AmiiboLink direct push (when it matches the card ID).
-    await saveCachedDump(card.key, bytes, 'device');
-    rememberDeviceCard({
-      key: card.key,
-      path: candidate.path,
-      name: candidate.name,
-      size: bytes.length,
-      dir: candidate.dir,
-    });
-    recognized.value = card;
-    createdCustom.value = madeCustom;
+    recognized.value = found.card;
+    createdCustom.value = found.madeCustom;
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
     reading.value = false;
+  }
+}
+
+/** One-click batch claim: identify + archive every scanned candidate, no manual picking. */
+async function claimAll(): Promise<void> {
+  if (!isConnected.value || claimingAll.value || candidates.value.length === 0) return;
+  claimingAll.value = true;
+  error.value = '';
+  claimAllSummary.value = '';
+  let claimed = 0;
+  let existed = 0;
+  let skipped = 0;
+  try {
+    for (let i = 0; i < candidates.value.length; i += 1) {
+      const candidate = candidates.value[i];
+      claimAllProgress.value = `正在认领 ${i + 1}/${candidates.value.length}：${candidate.name}`;
+      try {
+        const found = await readCandidateCard(candidate);
+        if (!found) {
+          skipped += 1;
+          continue;
+        }
+        if (candidate.path.toLowerCase() === fixedPathHint(found.card.key).toLowerCase()) {
+          // Already archived at the target path; the final reconcile adopts the binding.
+          claimed += 1;
+          continue;
+        }
+        const outcome = await bindFixedCard(found.card, {
+          kind: 'device',
+          path: candidate.path,
+          name: candidate.name,
+          ...(candidate.size ? { size: candidate.size } : {}),
+        });
+        if (outcome.ok) claimed += 1;
+        else if (outcome.reason === 'exists') existed += 1;
+        else skipped += 1;
+      } catch {
+        skipped += 1;
+      }
+    }
+    await reconcileNow();
+    const parts = [`认领归档 ${claimed} 张`];
+    if (existed) parts.push(`已存在跳过 ${existed} 张`);
+    if (skipped) parts.push(`无法识别 / 失败 ${skipped} 张`);
+    claimAllSummary.value = `${parts.join('，')}。全部数据已缓存，可用于 AmiiboLink 直刷。`;
+    pushToast('success', '批量认领完成', claimAllSummary.value, 10000);
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    claimingAll.value = false;
+    claimAllProgress.value = '';
   }
 }
 
@@ -380,10 +443,26 @@ function close(): void {
     <template #footer>
       <div class="flex flex-wrap items-center justify-between gap-2.5">
         <p class="min-w-0 flex-1 text-[11px] leading-snug text-zinc-500">
-          {{ selectedCandidate ? (recognized ? '确认后将归档到 Fixed 并更新本地绑定' : '下一步将读取该 .bin 的 0x54–0x5F 明文 ID') : '先扫描并选择一个 .bin 文件' }}
+          <template v-if="claimingAll">{{ claimAllProgress }}</template>
+          <template v-else-if="claimAllSummary">{{ claimAllSummary }}</template>
+          <template v-else>
+            {{ selectedCandidate ? (recognized ? '确认后将归档到 Fixed 并更新本地绑定' : '下一步将读取该 .bin 的 0x54–0x5F 明文 ID') : '先扫描并选择一个 .bin 文件' }}
+          </template>
         </p>
         <div class="flex shrink-0 items-center gap-2">
           <button type="button" class="btn-soft btn-xs sm:text-sm" :disabled="busy" @click="close">关闭</button>
+          <button
+            v-if="candidates.length > 0"
+            type="button"
+            class="btn-soft btn-xs sm:text-sm"
+            :disabled="busy"
+            :title="`自动识别并归档全部 ${candidates.length} 个候选文件，无需逐个选择`"
+            @click="claimAll"
+          >
+            <Loader2 v-if="claimingAll" :size="14" class="animate-spin" />
+            <CheckCircle2 v-else :size="14" />
+            全部认领（{{ candidates.length }} 张）
+          </button>
           <button
             type="button"
             class="btn-primary btn-xs sm:text-sm"

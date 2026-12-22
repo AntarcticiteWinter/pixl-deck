@@ -357,7 +357,7 @@ export async function pushCardDirect(card: Amiibo, options: DirectPushOptions = 
         if (!bytes) {
           if (!hasKey) {
             const message =
-              '尚未缓存该卡的 540B .bin，且未加载 key_retail.bin。请先在文件传输模式绑定 / 认领一次该卡（会自动缓存），或在设置 / 本弹窗导入 160B 密钥。';
+              '尚未缓存该卡的 540B .bin，且未加载 key_retail.bin。可在弹窗点「从设备自动认领这张卡」（这张卡已在设备上时），或导入 .bin 备份 / 160B 密钥本地签发。';
             pushToast('warning', '无法直刷：缺少卡数据', message, 9500);
             return { ok: false, message };
           }

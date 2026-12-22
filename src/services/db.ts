@@ -122,6 +122,29 @@ export async function removeStoredKeyRetail(): Promise<void> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Generic kv values (small persistent state, e.g. inventory memo)     */
+/* ------------------------------------------------------------------ */
+
+export async function getKvValue<T>(key: string): Promise<T | null> {
+  try {
+    const db = await getDB();
+    const value = await db.get('kv', key);
+    return (value ?? null) as T | null;
+  } catch {
+    return null;
+  }
+}
+
+export async function putKvValue(key: string, value: unknown): Promise<void> {
+  try {
+    const db = await getDB();
+    await db.put('kv', value, key);
+  } catch (err) {
+    console.warn('[db] write kv failed', err);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Fixed-card bindings                                                 */
 /* ------------------------------------------------------------------ */
 

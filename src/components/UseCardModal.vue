@@ -36,6 +36,7 @@ import {
   readCachedDumpMeta,
 } from '../stores/direct';
 import { dumpMatchesCard, type CachedDumpMeta } from '../services/amiibo/dumpCache';
+import { armAutoClaim } from '../stores/autoClaim';
 import { getZhName } from '../services/rewards';
 import { isFirmwareBelow } from '../services/ble/library';
 import { downloadBlob } from '../utils/download';
@@ -158,6 +159,22 @@ watch(
 async function onDirectAction(): Promise<void> {
   const card = props.card;
   if (!card || busy.value) return;
+  // Auto-claim: no data anywhere and the file-transfer channel is live — read the card
+  // from device storage without any manual claim step. Reading requires the 文件传输
+  // app, so we stop after claiming and let the user switch the OLED back to AmiiboLink.
+  if (!dumpMeta.value && !keyRetailState.loaded && deviceState.status === 'connected') {
+    const claimed = await claimFromDevice();
+    await refreshDumpMeta();
+    if (claimed) {
+      pushToast(
+        'info',
+        '还差最后一步',
+        '540B 数据已自动认领缓存。把 OLED 切到 AmiiboLink 应用，再点一次「立即直刷」（蓝牙会自动切换通道）。',
+        10000,
+      );
+    }
+    return;
+  }
   if (directState.status === 'connected') {
     await pushCardDirect(card, { freshUid: freshUid.value && keyRetailState.loaded });
     await refreshDumpMeta();
@@ -235,28 +252,29 @@ function onPickDump(): void {
 }
 
 /**
- * Inherits the fixed card's 540B dump (same UID + game writeback) from device
- * `${DRIVE}/Fixed/<key>.bin` into the browser direct-push cache. Read-only on device.
+ * Reads the fixed card's 540B dump (same UID + game writeback) from device
+ * `Fixed/<key>.bin` into the browser direct-push cache. Read-only on device.
+ * Returns true when the cache now holds valid data.
  */
-async function onReadDeviceDump(): Promise<void> {
+async function claimFromDevice(): Promise<boolean> {
   const card = props.card;
-  if (!card || busy.value || dumpBusy.value || vfsBusy.value) return;
+  if (!card || busy.value || dumpBusy.value || vfsBusy.value) return false;
   const hadCache = Boolean(dumpMeta.value);
   dumpBusy.value = true;
   try {
     const bytes = await readFixedDumpBytes(card.key);
     if (bytes.length !== 540) {
       pushToast('warning', '文件不是 540B 卡数据', `设备内 ${card.key}.bin 为 ${bytes.length}B，未导入直刷缓存。`);
-      return;
+      return false;
     }
     if (!dumpMatchesCard(bytes, card.key)) {
       pushToast('warning', '与当前卡片不匹配', `设备内 ${card.key}.bin 的 Amiibo ID 与这张卡不一致，未导入。`);
-      return;
+      return false;
     }
     const ok = await cacheDirectDump(card.key, bytes, 'device');
     if (!ok) {
       pushToast('error', '写入直刷缓存失败', '浏览器 IndexedDB 写入失败，请检查存储权限或剩余空间。');
-      return;
+      return false;
     }
     await refreshDumpMeta();
     pushToast(
@@ -265,6 +283,7 @@ async function onReadDeviceDump(): Promise<void> {
       `下次直刷将使用设备内 ${card.key}.bin 的同一份数据（同一 UID${hadCache ? '及最新回写' : ''}）。`,
       8000,
     );
+    return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     pushToast(
@@ -273,9 +292,38 @@ async function onReadDeviceDump(): Promise<void> {
       `${message}；请确认该卡已写入设备 Fixed，或改用「导入 .bin 备份」。`,
       8500,
     );
+    return false;
   } finally {
     dumpBusy.value = false;
   }
+}
+
+async function onReadDeviceDump(): Promise<void> {
+  await claimFromDevice();
+}
+
+/**
+ * One-click auto-claim: if the file-transfer channel is live, claim immediately;
+ * otherwise arm the claim so it runs automatically right after the next connect.
+ */
+async function onAutoClaim(): Promise<void> {
+  const card = props.card;
+  if (!card || busy.value || dumpBusy.value || vfsBusy.value) return;
+  if (deviceState.status === 'connected') {
+    const claimed = await claimFromDevice();
+    await refreshDumpMeta();
+    if (claimed) {
+      pushToast('info', '已认领', '把 OLED 切到 AmiiboLink 应用，点「立即直刷」即可。', 8000);
+    }
+    return;
+  }
+  armAutoClaim(card.key);
+  pushToast(
+    'info',
+    '已备好自动认领',
+    '把 Pixl.js OLED 切到「文件传输」应用 → 点顶栏「蓝牙连接」选 Pixl.js：连上后会自动读取该卡并缓存，无需手动认领。之后切回 AmiiboLink 即可直刷。',
+    12000,
+  );
 }
 
 async function onImportDump(event: Event): Promise<void> {
@@ -553,14 +601,24 @@ function onBindTemp(): void {
 
           <!-- Need key / data -->
           <div class="rounded-xl border border-white/[0.07] bg-black/20 p-2.5">
-            <p v-if="!keyRetailState.loaded" class="mb-2 flex items-center gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+            <p v-if="!keyRetailState.loaded && !dumpMeta" class="mb-2 flex items-center gap-1.5 text-[11px] leading-relaxed text-zinc-400">
               <KeyRound :size="12" class="shrink-0 text-amber-300" />
-              <span v-if="!dumpMeta">
-                还没有该卡的 540B 数据。若想纯本地签发新卡，请在下方导入 / 从设备读取你合法持有的 160B
-                <span class="font-mono">key_retail.bin</span>；或先在文件传输模式绑定一次该卡（会自动缓存）。若这张卡已在设备
-                <span class="font-mono">Fixed/</span> 里，连接文件传输后点上方「继承设备固定卡」即可。
-              </span>
-              <span v-else>已缓存的数据可直接直刷；如需重新签发或每次新 UID，可在下方导入密钥（仅本机）。</span>
+              <span>还没有该卡的 540B 数据。可以从设备自动认领（若这张卡已写入设备），或导入 .bin 备份 / 160B 密钥本地签发。</span>
+            </p>
+            <button
+              v-if="!dumpMeta"
+              type="button"
+              class="btn-soft btn-xs mb-2"
+              :disabled="busy || dumpBusy || vfsBusy"
+              :title="deviceState.status === 'connected' ? '立即从设备 Fixed/ 读取这张卡并缓存' : '连接文件传输通道后自动读取这张卡'"
+              @click="onAutoClaim"
+            >
+              <RefreshCw :size="11" :class="{ 'animate-spin': dumpBusy }" />
+              从设备自动认领这张卡
+            </button>
+            <p v-else-if="!keyRetailState.loaded" class="mb-2 flex items-center gap-1.5 text-[11px] leading-relaxed text-zinc-400">
+              <KeyRound :size="12" class="shrink-0 text-amber-300" />
+              <span>已缓存的数据可直接直刷；如需重新签发或每次新 UID，可在下方导入密钥（仅本机）。</span>
             </p>
             <KeyImportPanel compact />
           </div>
