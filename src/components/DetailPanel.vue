@@ -15,19 +15,26 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
+  Upload,
   X,
 } from 'lucide-vue-next';
 import type { Amiibo, RewardDrop } from '../types';
 import AmiiboImage from './AmiiboImage.vue';
 import DiamondCounter from './DiamondCounter.vue';
+import KeyImportPanel from './KeyImportPanel.vue';
+import { keyRetailState } from '../stores/keyRetail';
 import {
+  getCardRewardSet,
   getDailyLimit,
   getDailyNote,
   getRewardSet,
   getThemeConfig,
+  getUnlockTypeLabel,
   getZhName,
   getZhSeries,
+  hasCompleteRates,
   resolveRewardTheme,
+  sumRates,
 } from '../services/rewards';
 import {
   decrementCount,
@@ -49,7 +56,11 @@ const emit = defineEmits<{
   (e: 'bind-fixed', amiibo: Amiibo): void;
   (e: 'use-fixed', amiibo: Amiibo): void;
   (e: 'write-temp', amiibo: Amiibo): void;
+  (e: 'generate-fixed', amiibo: Amiibo): void;
+  (e: 'generate-temp', amiibo: Amiibo): void;
 }>();
+
+const keyLoaded = computed(() => keyRetailState.loaded);
 
 const copied = ref(false);
 
@@ -58,9 +69,13 @@ const zhSeries = computed(() => (props.amiibo ? getZhSeries(props.amiibo.amiiboS
 const release = computed(() => (props.amiibo ? formatRelease(props.amiibo.release) : null));
 
 const rewardTheme = computed(() => (props.amiibo ? resolveRewardTheme(props.amiibo) : 'generic'));
-const rewardSet = computed(() => getRewardSet(rewardTheme.value));
+const rewardSet = computed(() => (props.amiibo ? getCardRewardSet(props.amiibo) : getRewardSet('generic')));
 const themeConfig = computed(() => getThemeConfig(rewardTheme.value));
 const themeTagLabel = computed(() => themeConfig.value?.label ?? '其他系列');
+const ratesComplete = computed(() => hasCompleteRates(rewardSet.value.drops));
+const ratesTotal = computed(() => sumRates(rewardSet.value.drops));
+const rewardVerified = computed(() => rewardSet.value.verified === true);
+const unlockLabel = computed(() => getUnlockTypeLabel(rewardSet.value.unlockType));
 
 const binding = computed(() => (props.amiibo ? progressState.bindings[props.amiibo.key] ?? null : null));
 const progress = computed(() => (props.amiibo ? progressState.progress[props.amiibo.key] ?? null : null));
@@ -177,8 +192,8 @@ async function onCopyPath(): Promise<void> {
             {{ themeTagLabel }}
           </span>
           <span v-if="amiibo.variant" class="chip font-mono">V3 · variant</span>
-          <span v-if="amiibo.source !== 'remote'" class="chip text-zinc-400">
-            {{ amiibo.source === 'extra' ? '本地补丁' : amiibo.source === 'cache' ? '本地缓存' : '离线兜底' }}
+          <span v-if="amiibo.source !== 'remote'" class="chip" :class="amiibo.source === 'custom' ? 'border-accent-2/40 bg-accent-2/10 text-accent-2' : 'text-zinc-400'">
+            {{ amiibo.source === 'custom' ? '自定义卡' : amiibo.source === 'extra' ? '本地补丁' : amiibo.source === 'cache' ? '本地缓存' : '离线兜底' }}
           </span>
           <button
             type="button"
@@ -296,29 +311,60 @@ async function onCopyPath(): Promise<void> {
       <!-- Drops -->
       <div class="mx-4 mt-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5 sm:mx-5">
         <div class="flex items-center justify-between">
-          <span class="section-label">掉落概率池</span>
-          <span class="font-mono text-[10px] text-zinc-500">合计 100%</span>
+          <span class="section-label">掉落 / 解锁内容</span>
+          <span class="font-mono text-[10px] text-zinc-500">
+            {{ ratesComplete ? `合计 ${formatPercent(ratesTotal)}` : `共 ${rewardSet.drops.length} 项 · 概率待核验` }}
+          </span>
         </div>
+        <div class="mt-2 flex flex-wrap items-center gap-1.5">
+          <span v-if="rewardSet.game" class="chip">{{ rewardSet.game }}</span>
+          <span class="chip">{{ unlockLabel }}</span>
+          <span
+            class="chip"
+            :class="rewardVerified ? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300' : 'border-amber-400/30 bg-amber-400/10 text-amber-200'"
+          >
+            {{ rewardVerified ? '已核验' : '社区整理 / 待核验' }}
+          </span>
+        </div>
+        <p v-if="rewardSet.condition" class="mt-2 text-[11px] leading-relaxed text-zinc-400">
+          {{ rewardSet.condition }}
+        </p>
         <ul class="mt-2.5 space-y-2.5">
           <li v-for="drop in rewardSet.drops" :key="drop.id">
             <div class="flex items-center justify-between gap-2 text-xs">
               <span class="flex min-w-0 items-center gap-2">
-                <span class="truncate text-zinc-200">{{ drop.name }}</span>
+                <span class="truncate text-zinc-200" :title="drop.nameZh">{{ drop.nameZh }}</span>
                 <span class="shrink-0 rounded-full border px-1.5 py-px text-[9px] font-medium" :class="RARITY_META[drop.rarity].chip">
                   {{ RARITY_META[drop.rarity].label }}
                 </span>
               </span>
-              <span class="shrink-0 font-mono text-[11px] text-accent">{{ formatPercent(drop.probability) }}</span>
+              <span v-if="typeof drop.rate === 'number'" class="shrink-0 font-mono text-[11px] text-accent">{{ formatPercent(drop.rate) }}</span>
+              <span v-else class="shrink-0 text-[10px] text-zinc-600">待核验</span>
             </div>
-            <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-black/55">
+            <div v-if="typeof drop.rate === 'number'" class="mt-1 h-1.5 overflow-hidden rounded-full bg-black/55">
               <div
                 class="h-full rounded-full bg-gradient-to-r transition-[width] duration-500"
                 :class="RARITY_META[drop.rarity].bar"
-                :style="{ width: `${Math.max(2, Math.min(100, drop.probability))}%` }"
+                :style="{ width: `${Math.max(2, Math.min(100, drop.rate))}%` }"
               />
             </div>
           </li>
         </ul>
+        <p v-if="rewardSet.source" class="mt-2.5 flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500">
+          <Info :size="11" class="mt-0.5 shrink-0" />
+          <span>
+            来源：
+            <a
+              v-if="rewardSet.sourceUrl"
+              :href="rewardSet.sourceUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-accent hover:underline"
+            >{{ rewardSet.source }}</a>
+            <template v-else>{{ rewardSet.source }}</template>
+            <template v-if="!rewardVerified"> · 未填精确概率的条目仅作机制参考，不代表官方数值</template>
+          </span>
+        </p>
       </div>
 
       <!-- Rules & milestones -->
@@ -331,7 +377,7 @@ async function onCopyPath(): Promise<void> {
           </li>
         </ul>
 
-        <span class="section-label mt-4 block">里程碑</span>
+        <span class="section-label mt-4 block">里程碑（本地展柜玩法）</span>
         <ol class="relative mt-2.5 space-y-2.5 border-l border-white/[0.08] pl-4">
           <li v-for="milestone in milestones" :key="milestone.count" class="relative">
             <span
@@ -428,7 +474,7 @@ async function onCopyPath(): Promise<void> {
             </div>
           </div>
 
-          <div v-else class="mt-2.5 space-y-2">
+          <div v-else class="mt-2.5 space-y-2.5">
             <div class="flex gap-2 rounded-xl border border-accent/20 bg-accent/[0.05] p-2.5 text-[11px] leading-relaxed text-zinc-400">
               <Lock :size="13" class="mt-0.5 shrink-0 text-accent" />
               <p>
@@ -437,23 +483,50 @@ async function onCopyPath(): Promise<void> {
                 <span class="text-accent">已存在绝不覆盖</span>。
               </p>
             </div>
+
+            <!-- Local key generation (only available with a valid 160B key_retail.bin) -->
+            <div v-if="keyLoaded" class="rounded-xl border border-accent/25 bg-accent/[0.06] p-2.5">
+              <p class="flex items-center gap-1.5 text-[11px] leading-relaxed text-zinc-300">
+                <Sparkles :size="12" class="shrink-0 text-accent" />
+                <span><span class="font-semibold text-accent">已加载 160B 密钥</span> · 可纯本地签发新卡（随机 0x04 UID + BCC + NTAG215 签名加密 540B）</span>
+              </p>
+              <p v-if="amiibo.variant" class="mt-1 text-[10px] leading-relaxed text-amber-300/90">
+                V3 卡片生成请先实机测试兼容性（含 variant，当前输出 540B NTAG215 格式）。
+              </p>
+              <button
+                type="button"
+                class="btn-outline mt-2 w-full text-xs"
+                :disabled="!isConnected || deviceState.busy || variantBlocked"
+                title="使用本机密钥生成全新 UID 并永久写入 Fixed；0x16 发现已存在则绝不覆盖"
+                @click="emit('generate-fixed', amiibo)"
+              >
+                <Sparkles :size="14" />
+                生成并永久写入 Fixed
+              </button>
+              <p class="mt-1 text-[10px] leading-relaxed text-zinc-500">
+                生成后仍复用防覆盖上传：0x16 检查 Fixed/{{ amiibo.key }}.bin → 0x15 分片 → 0x13 关闭 → 0x16 大小校验 → 可选 0x1A 元信息。
+              </p>
+            </div>
+            <KeyImportPanel v-else compact />
+
             <button
               type="button"
-              class="btn-primary w-full text-xs"
+              class="w-full text-xs"
+              :class="keyLoaded ? 'btn-soft' : 'btn-primary'"
               :disabled="!isConnected || deviceState.busy || variantBlocked"
               :title="isConnected ? '选择本地或设备上的 .bin 并绑定为固定卡' : '请先连接 Pixl.js 或启用 Demo 模式'"
               @click="emit('bind-fixed', amiibo)"
             >
-              <ShieldCheck :size="14" />
-              绑定固定卡…
+              <Upload :size="14" />
+              {{ keyLoaded ? '上传已有 .bin 绑定固定卡…' : '绑定固定卡…' }}
             </button>
-            <p v-if="!isConnected" class="text-[11px] text-zinc-500">连接 Pixl.js 或启用 Demo 模式后即可绑定 / 使用。</p>
+            <p v-if="!isConnected" class="text-[11px] text-zinc-500">连接 Pixl.js 或启用 Demo 模式后即可绑定 / 使用 / 生成。</p>
           </div>
         </template>
 
         <!-- Temp mode -->
         <template v-else>
-          <div class="mt-2.5 space-y-2">
+          <div class="mt-2.5 space-y-2.5">
             <div class="flex gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-2.5 text-[11px] leading-relaxed text-amber-200/85">
               <AlertTriangle :size="13" class="mt-0.5 shrink-0" />
               <p>
@@ -461,15 +534,38 @@ async function onCopyPath(): Promise<void> {
                 适合《塞尔达》突破每日一次限制。
               </p>
             </div>
+
+            <div v-if="keyLoaded" class="rounded-xl border border-accent/25 bg-accent/[0.06] p-2.5">
+              <p class="flex items-center gap-1.5 text-[11px] leading-relaxed text-zinc-300">
+                <Sparkles :size="12" class="shrink-0 text-accent" />
+                <span><span class="font-semibold text-accent">已加载 160B 密钥</span> · 每次生成全新随机 UID（0x04 开头，BCC0/BCC1 校验）</span>
+              </p>
+              <p v-if="amiibo.variant" class="mt-1 text-[10px] leading-relaxed text-amber-300/90">
+                V3 卡片生成请先实机测试兼容性（含 variant，当前输出 540B NTAG215 格式）。
+              </p>
+              <button
+                type="button"
+                class="btn-outline mt-2 w-full text-xs"
+                :disabled="!isConnected || deviceState.busy || variantBlocked"
+                title="纯本地生成全新 UID 并覆盖写入 _temp_spin.bin；绝不触碰 Fixed"
+                @click="emit('generate-temp', amiibo)"
+              >
+                <Sparkles :size="14" />
+                生成全新随机 UID 写入 _temp_spin.bin
+              </button>
+            </div>
+            <KeyImportPanel v-else compact />
+
             <button
               type="button"
-              class="btn-primary w-full text-xs"
+              class="w-full text-xs"
+              :class="keyLoaded ? 'btn-soft' : 'btn-primary'"
               :disabled="!isConnected || deviceState.busy || variantBlocked"
               :title="isConnected ? '选择 .bin 并覆盖写入 _temp_spin.bin' : '请先连接 Pixl.js 或启用 Demo 模式'"
               @click="emit('write-temp', amiibo)"
             >
-              <Sparkles :size="14" />
-              写入临时新卡…
+              <Upload :size="14" />
+              {{ keyLoaded ? '上传已有 .bin 写入临时新卡…' : '写入临时新卡…' }}
             </button>
             <p v-if="!isConnected" class="text-[11px] text-zinc-500">连接 Pixl.js 或启用 Demo 模式后即可写入。</p>
           </div>

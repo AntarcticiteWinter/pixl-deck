@@ -12,7 +12,10 @@ import {
   checkFixedFileExists,
   DeviceLibraryError,
   FileExistsError,
+  findEntryCaseInsensitive,
+  fixedDirPath,
   fixedFilePath,
+  driveRoot,
   isFirmwareBelow,
   listDeviceBinCandidates,
   listFixedFiles,
@@ -30,9 +33,38 @@ import {
   type UploadFixedResult,
 } from '../services/ble/library';
 import { describeStatus, VfsCommandError, COMMON_NTAG215_SIZES } from '../services/ble/protocol';
+import {
+  planBatchWrite,
+  runBatchFixedWrite,
+  toBatchInput,
+  type BatchItemResult,
+  type BatchRunResult,
+} from '../services/ble/batch';
+import { hexToUint32, parseAmiiboKey } from '../services/amiibo/normalize';
+import { generateAmiiboDump, type GeneratedAmiiboDump } from '../services/amiibo/keyGenerator';
 import { addBindingRecord, progressState, removeBindingRecord, syncBindingRecords } from './progress';
+import { getKeyMaterial, importKeyRetailBytes, keyRetailState } from './keyRetail';
+import { settings } from './settings';
 import { pushToast } from './toasts';
 import { downloadBlob, timestampForFile } from '../utils/download';
+
+export const KEY_FILE_NAME = 'key_retail.bin';
+
+export interface KeyFileInfo {
+  checked: boolean;
+  exists: boolean;
+  name: string;
+  size: number;
+}
+
+export interface GeneratedStamp {
+  uid: string;
+  bcc0: number;
+  bcc1: number;
+  at: number;
+  cardKey: string;
+  mode: 'fixed' | 'temp';
+}
 
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 
@@ -62,6 +94,46 @@ export type TempOutcome =
   | { ok: true; result: TempWriteResult }
   | { ok: false; reason: 'error'; message: string };
 
+export type GenerateFixedOutcome =
+  | { ok: true; result: UploadFixedResult; generated: GeneratedAmiiboDump }
+  | { ok: false; reason: 'exists'; message: string }
+  | { ok: false; reason: 'error'; message: string };
+
+export type GenerateTempOutcome =
+  | { ok: true; result: TempWriteResult; generated: GeneratedAmiiboDump }
+  | { ok: false; reason: 'error'; message: string };
+
+export interface DeviceKeyReadResult {
+  ok: boolean;
+  message: string;
+}
+
+export type BatchRunOutcome =
+  | { ok: true; result: BatchRunResult }
+  | { ok: false; message: string; blocked?: boolean };
+
+/** Reactive progress for the batch-generate-and-write modal. */
+export const batchState = reactive({
+  running: false,
+  done: false,
+  total: 0,
+  completed: 0,
+  written: 0,
+  skipped: 0,
+  failed: 0,
+  remaining: 0,
+  currentKey: '',
+  currentName: '',
+  items: [] as BatchItemResult[],
+  stopped: false,
+  aborted: false,
+  abortMessage: '',
+  startedAt: 0,
+  finishedAt: 0,
+});
+
+let batchCancelRequested = false;
+
 export const deviceState = reactive({
   mode: 'fixed' as DeviceMode,
   status: 'disconnected' as ConnectionStatus,
@@ -81,6 +153,9 @@ export const deviceState = reactive({
   lastUploadResult: null as (UploadFixedResult & { at: number }) | null,
   lastTempResult: null as (TempWriteResult & { at: number; cardKey: string }) | null,
   backupFiles: [] as FixedFileInfo[],
+  /** Root-directory key_retail.bin presence (0x16 listing only — bytes are never read automatically). */
+  keyFile: { checked: false, exists: false, name: '', size: 0 } as KeyFileInfo,
+  lastGenerated: null as GeneratedStamp | null,
 });
 
 let adapter: DeviceAdapter | null = null;
@@ -124,6 +199,8 @@ function wireAdapterEvents(target: DeviceAdapter): void {
 function handleConnectionLost(reason: string): void {
   const wasIntentional = intentionalDisconnect;
   intentionalDisconnect = false;
+  // Make sure any in-flight batch stops starting new cards after a disconnect.
+  batchCancelRequested = true;
   const previousLabel = deviceState.busyLabel;
   deviceState.status = 'disconnected';
   deviceState.adapterKind = null;
@@ -136,6 +213,7 @@ function handleConnectionLost(reason: string): void {
   deviceState.progress = null;
   deviceState.fixedPresence = {};
   deviceState.backupFiles = [];
+  deviceState.keyFile = { checked: false, exists: false, name: '', size: 0 };
   if (wasIntentional) {
     pushToast('info', '已断开 Pixl.js', '指令队列与连接状态已复位。');
   } else {
@@ -163,6 +241,7 @@ function resetTransportState(): void {
   deviceState.lastReconcileAt = 0;
   deviceState.fixedPresence = {};
   deviceState.backupFiles = [];
+  deviceState.keyFile = { checked: false, exists: false, name: '', size: 0 };
 }
 
 function requireAdapter(): DeviceAdapter {
@@ -230,12 +309,117 @@ async function postConnectSetup(a: DeviceAdapter, displayName: string): Promise<
     pushToast('warning', '固定卡状态对账失败', deviceState.warning, 8000);
   }
 
+  try {
+    await probeKeyFileLocked(a, drive.label);
+  } catch (err) {
+    log(`检查 key_retail.bin 失败：${describeError(err)}`);
+    deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
+  }
+
   const via = a.kind === 'demo' ? 'Demo 模式' : '蓝牙';
   pushToast(
     'success',
     `已连接 ${displayName}`,
-    `${via} · 固件 ${info.version || '未知'} · 盘符 ${drive.label}: · 分片 ${info.maxChunkSize}B`,
+    `${via} · 固件 ${info.version || '未知'} · 盘符 ${drive.label}: · 分片 ${info.maxChunkSize}B${deviceState.keyFile.exists ? ' · 检测到 key_retail.bin' : ''}`,
   );
+}
+
+/**
+ * 0x16-only check of ${DRIVE}/key_retail.bin (case-insensitive). Never reads bytes:
+ * actual 0x14 read requires an explicit user click (readDeviceKey).
+ */
+async function probeKeyFileLocked(a: DeviceAdapter, driveLabel: string): Promise<void> {
+  try {
+    const entries = await a.listDir(driveRoot(driveLabel));
+    const entry = findEntryCaseInsensitive(entries, KEY_FILE_NAME);
+    const isFile = Boolean(entry && entry.type === 'file');
+    deviceState.keyFile = {
+      checked: true,
+      exists: isFile,
+      name: isFile && entry ? entry.name : '',
+      size: isFile && entry ? entry.size : 0,
+    };
+  } catch (err) {
+    log(`检查 key_retail.bin 失败：${describeError(err)}`);
+    deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
+  }
+}
+
+/**
+ * USER-TRIGGERED only: reads ${DRIVE}/key_retail.bin via 0x14 and keeps it in browser memory
+ * (optionally IndexedDB if the user opted in). Never called automatically after connect.
+ */
+export async function readDeviceKey(): Promise<DeviceKeyReadResult> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, message };
+  }
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在从 Pixl.js 读取密钥…', async (): Promise<DeviceKeyReadResult> => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        const rootEntries = await a.listDir(driveRoot(d.label));
+        const entry = findEntryCaseInsensitive(rootEntries, KEY_FILE_NAME);
+        if (!entry || entry.type !== 'file') {
+          deviceState.keyFile = { checked: true, exists: false, name: '', size: 0 };
+          const message = `${d.label}:/ 根目录未找到 ${KEY_FILE_NAME}`;
+          pushToast('warning', '设备上未找到密钥文件', message);
+          return { ok: false, message };
+        }
+        deviceState.keyFile = { checked: true, exists: true, name: entry.name, size: entry.size };
+        if (entry.size !== 160) {
+          const message =
+            entry.size === 540
+              ? '设备上的该文件为 540 字节，可能误选了 540B 卡片 .bin 文件；key_retail.bin 必须为 160 字节（两组 80B 主密钥）'
+              : `key_retail.bin 必须为 160 字节（两组 80B 主密钥），设备上该文件为 ${entry.size} 字节`;
+          pushToast('error', '密钥文件长度不符', message, 8500);
+          return { ok: false, message };
+        }
+        const path = `${d.label}:/${entry.name}`;
+        // 0x14 read — only after explicit user click.
+        const bytes = await a.readFile(path);
+        const result = await importKeyRetailBytes(bytes, `Pixl.js ${path}`, settings.keyRetailPersist);
+        if (!result.ok) {
+          pushToast('error', '密钥校验失败', result.message, 8500);
+          return result;
+        }
+        pushToast(
+          'success',
+          '已从 Pixl.js 读取密钥（仅本机）',
+          `160B 已载入${keyRetailState.persisted ? '并写入本机 IndexedDB' : '，仅保存在浏览器内存'}；不会上传网络。`,
+          6500,
+        );
+        log(`key_retail.bin 已从 ${path} 读取（160B，仅本机${keyRetailState.persisted ? ' + IndexedDB' : '内存'}）`);
+        return result;
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    pushToast('error', '读取设备密钥失败', message, 8500);
+    return { ok: false, message };
+  }
+}
+
+/** Reads any device file (0x12 r → 0x14 → 0x13) under the operation mutex. */
+export async function readDeviceFile(path: string): Promise<Uint8Array | null> {
+  if (!adapter || deviceState.status !== 'connected') {
+    pushToast('warning', '尚未连接设备', '请先连接 Pixl.js 或切换到 Demo 模式。');
+    return null;
+  }
+  if (deviceState.busy) return null;
+  try {
+    return await opMutex.run(() =>
+      withBusy(`正在读取 ${path}…`, async () => {
+        const a = requireAdapter();
+        return a.readFile(path);
+      }),
+    );
+  } catch (err) {
+    pushToast('error', '读取设备文件失败', describeError(err), 8500);
+    return null;
+  }
 }
 
 export async function connectReal(): Promise<void> {
@@ -646,17 +830,402 @@ export async function exportBackupZip(): Promise<void> {
 
 /* -------------------------- device .bin candidates ------------------------ */
 
-export async function scanDeviceBins(): Promise<DeviceBinCandidate[]> {
+export async function scanDeviceBins(prefixes?: string[]): Promise<DeviceBinCandidate[]> {
   if (!adapter || deviceState.status !== 'connected') return [];
   try {
     return await opMutex.run(() => withBusy('正在扫描设备上的 .bin…', async () => {
       const a = requireAdapter();
       const d = deviceState.drive ?? (await refreshDrivesLocked(a));
-      return listDeviceBinCandidates(a, d.label);
+      return prefixes ? listDeviceBinCandidates(a, d.label, prefixes) : listDeviceBinCandidates(a, d.label);
     }));
   } catch (err) {
     pushToast('error', '扫描设备文件失败', describeError(err), 8000);
     return [];
+  }
+}
+
+/* --------------------------- local key generation ------------------------- */
+
+function requireKeyMaterial(): ArrayBuffer | null {
+  const key = getKeyMaterial();
+  if (!key || key.byteLength !== 160) {
+    pushToast('warning', '尚未加载 key_retail.bin', '请先从 Pixl.js 自动读取，或在设置 / 绑定弹窗中手动导入合法获取的 160B key_retail.bin。');
+    return null;
+  }
+  return key;
+}
+
+/**
+ * Fixed mode: generate a fresh-UID NTAG215 dump locally and permanently write it to
+ * ${DRIVE}/Fixed/<key>.bin via uploadFixedBin (0x16 existence check, 0x15, 0x13, 0x16 verify, optional 0x1A).
+ * If the fixed file already exists, NOTHING is generated or written — it is never overwritten.
+ */
+export async function generateFixedFromKey(card: Amiibo): Promise<GenerateFixedOutcome> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, reason: 'error', message };
+  }
+  const keyBuffer = requireKeyMaterial();
+  if (!keyBuffer) return { ok: false, reason: 'error', message: '尚未加载 key_retail.bin' };
+
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在生成并写入固定卡…', async (): Promise<GenerateFixedOutcome> => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        assertVariantFirmwareSupport(card);
+        const parsed = parseAmiiboKey(card.key);
+        if (!parsed) throw new DeviceLibraryError(`非法 amiibo 主键：${card.key}`);
+
+        // HARD anti-overwrite gate BEFORE any key generation or write instruction.
+        const presence = await checkFixedFileExists(a, d.label, card.key);
+        if (presence.listed && presence.exists) {
+          const entryName = presence.entry?.name ?? `${card.key}.bin`;
+          const entrySize = presence.entry?.size ?? 0;
+          deviceState.fixedPresence[card.key] = { exists: true, checkedAt: Date.now(), size: entrySize, name: entryName };
+          deviceState.fixedDirExists = true;
+          const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings }).catch(() => null);
+          if (reconciled?.listed) {
+            await syncBindingRecords(reconciled.records);
+            deviceState.fixedDirExists = reconciled.dirExists;
+          }
+          pushToast(
+            'warning',
+            '固定卡已存在，已禁止覆盖',
+            `${fixedDirPath(d.label)}/${entryName}（${entrySize}B）受到保护。未生成也未修改任何字节；请直接使用该卡片。`,
+            9000,
+          );
+          return { ok: false, reason: 'exists', message: '固定卡已存在，已禁止覆盖' };
+        }
+
+        deviceState.busyLabel = '正在本地签发新卡…';
+        const generated = await generateAmiiboDump({
+          head: hexToUint32(parsed.head),
+          tail: hexToUint32(parsed.tail),
+          ...(parsed.variant ? { variant: hexToUint32(parsed.variant) } : {}),
+          keyRetail: new Uint8Array(keyBuffer),
+        });
+
+        deviceState.busyLabel = '正在写入固定卡…';
+        const result = await uploadFixedBin(a, d.label, card.key, generated.bytes, {
+          onProgress: (written, total) => {
+            deviceState.progress = { label: '写入生成的 .bin', done: written, total };
+          },
+        });
+        await addBindingRecord(result.binding);
+        deviceState.fixedDirExists = true;
+        deviceState.fixedPresence[card.key] = {
+          exists: true,
+          checkedAt: Date.now(),
+          size: result.binding.size,
+          name: result.binding.fileName,
+        };
+        deviceState.lastUploadResult = { ...result, at: Date.now() };
+        deviceState.lastGenerated = {
+          uid: generated.uid,
+          bcc0: generated.bcc0,
+          bcc1: generated.bcc1,
+          at: Date.now(),
+          cardKey: card.key,
+          mode: 'fixed',
+        };
+        deviceState.warning = '';
+
+        const details = [
+          `${fixedFilePath(d.label, card.key)}（${result.binding.size}B）`,
+          `UID ${generated.uid} · BCC0 0x${generated.bcc0.toString(16).padStart(2, '0')} · BCC1 0x${generated.bcc1.toString(16).padStart(2, '0')}`,
+        ];
+        if (result.sizeNote) details.push(result.sizeNote);
+        if (card.variant) details.push('V3 卡片生成请先实机测试兼容性');
+        pushToast('success', '已生成并永久写入 Fixed', details.join(' · '), 8000);
+        if (result.metaWarning) pushToast('warning', '元信息写入警告（不影响绑定）', result.metaWarning, 8000);
+        return { ok: true, result, generated };
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    pushToast('error', '生成并写入固定卡失败', message, 8500);
+    return { ok: false, reason: 'error', message };
+  }
+}
+
+/**
+ * Temp mode: generate a brand new random-UID dump and overwrite ONLY ${DRIVE}/_temp_spin.bin.
+ * Never touches Fixed/ and never writes bindings.
+ */
+export async function generateTempFromKey(card: Amiibo): Promise<GenerateTempOutcome> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, reason: 'error', message };
+  }
+  const keyBuffer = requireKeyMaterial();
+  if (!keyBuffer) return { ok: false, reason: 'error', message: '尚未加载 key_retail.bin' };
+
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在生成临时新卡…', async (): Promise<GenerateTempOutcome> => {
+        const a = requireAdapter();
+        const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+        assertVariantFirmwareSupport(card);
+        const parsed = parseAmiiboKey(card.key);
+        if (!parsed) throw new DeviceLibraryError(`非法 amiibo 主键：${card.key}`);
+
+        deviceState.busyLabel = '正在本地签发新卡…';
+        const generated = await generateAmiiboDump({
+          head: hexToUint32(parsed.head),
+          tail: hexToUint32(parsed.tail),
+          ...(parsed.variant ? { variant: hexToUint32(parsed.variant) } : {}),
+          keyRetail: new Uint8Array(keyBuffer),
+        });
+        if (tempFilePath(d.label).toLowerCase().includes('/fixed/')) {
+          throw new DeviceLibraryError('安全拦截：临时模式禁止触碰 Fixed 目录');
+        }
+
+        deviceState.busyLabel = '正在写入 _temp_spin.bin…';
+        const result = await writeTempBin(a, d.label, generated.bytes, (written, total) => {
+          deviceState.progress = { label: '写入 _temp_spin.bin', done: written, total };
+        });
+        deviceState.lastTempResult = { ...result, at: Date.now(), cardKey: card.key };
+        deviceState.lastGenerated = {
+          uid: generated.uid,
+          bcc0: generated.bcc0,
+          bcc1: generated.bcc1,
+          at: Date.now(),
+          cardKey: card.key,
+          mode: 'temp',
+        };
+
+        const details = [
+          `${result.path}（${result.size}B）`,
+          `全新 UID ${generated.uid} · BCC0 0x${generated.bcc0.toString(16).padStart(2, '0')} · BCC1 0x${generated.bcc1.toString(16).padStart(2, '0')}`,
+        ];
+        if (result.sizeNote) details.push(result.sizeNote);
+        if (card.variant) details.push('V3 卡片生成请先实机测试兼容性');
+        details.push('仅写 _temp_spin.bin，未触碰 Fixed 目录。');
+        pushToast('success', '已生成全新 UID 临时新卡', details.join(' · '), 8000);
+        return { ok: true, result, generated };
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    pushToast('error', '生成临时新卡失败', message, 8500);
+    return { ok: false, reason: 'error', message };
+  }
+}
+
+/* ----------------------- batch generate + write Fixed --------------------- */
+
+export function resetBatchView(): void {
+  if (batchState.running) return;
+  Object.assign(batchState, {
+    running: false,
+    done: false,
+    total: 0,
+    completed: 0,
+    written: 0,
+    skipped: 0,
+    failed: 0,
+    remaining: 0,
+    currentKey: '',
+    currentName: '',
+    items: [],
+    stopped: false,
+    aborted: false,
+    abortMessage: '',
+    startedAt: 0,
+    finishedAt: 0,
+  });
+}
+
+export function requestBatchStop(): void {
+  if (!batchState.running) return;
+  batchCancelRequested = true;
+  deviceState.busyLabel = '正在安全停止（完成当前卡片并关闭文件句柄）…';
+}
+
+function updateBatchCounts(): void {
+  batchState.written = batchState.items.filter((i) => i.status === 'written').length;
+  batchState.skipped = batchState.items.filter((i) => i.status === 'skipped-exists' || i.status === 'skipped-v3').length;
+  batchState.failed = batchState.items.filter((i) => i.status === 'failed').length;
+  batchState.remaining = batchState.items.filter((i) => i.status === 'pending' || i.status === 'not-run').length;
+}
+
+/**
+ * Batch mode: generate a fresh-UID dump per card and write them one-by-one into Fixed/.
+ * Runs under the same SerialMutex as single operations; every card still goes through
+ * uploadFixedBin's case-insensitive 0x16 anti-overwrite gate (existing files are skipped).
+ * Safe stop is checked only between cards, so the current card finishes and closes (0x13).
+ */
+export async function runBatchWriteFixed(cards: Amiibo[], opts: { skipV3: boolean }): Promise<BatchRunOutcome> {
+  if (!adapter || deviceState.status !== 'connected') {
+    const message = '请先连接 Pixl.js 或切换到 Demo 模式';
+    pushToast('warning', '尚未连接设备', message);
+    return { ok: false, message };
+  }
+  if (deviceState.busy) {
+    return { ok: false, message: '设备正在执行其他操作，请稍候再试' };
+  }
+  const keyBuffer = requireKeyMaterial();
+  if (!keyBuffer) return { ok: false, message: '尚未加载有效 key_retail.bin' };
+  if (cards.length === 0) return { ok: false, message: '没有已选择的卡片' };
+
+  batchCancelRequested = false;
+  Object.assign(batchState, {
+    running: true,
+    done: false,
+    total: cards.length,
+    completed: 0,
+    written: 0,
+    skipped: 0,
+    failed: 0,
+    remaining: cards.length,
+    currentKey: '',
+    currentName: '',
+    items: cards.map((card) => ({ ...toBatchInput(card), status: 'pending' as const })),
+    stopped: false,
+    aborted: false,
+    abortMessage: '',
+    startedAt: Date.now(),
+    finishedAt: 0,
+  });
+
+  try {
+    return await opMutex.run(() =>
+      withBusy('正在批量生成并写入 Fixed…', async (): Promise<BatchRunOutcome> => {
+        const a = requireAdapter();
+        // Refresh 0x10 drive info for a fresh free_bytes reading.
+        const drives = await a.listDrives();
+        deviceState.drives = drives;
+        const d = pickDrive(drives);
+        deviceState.drive = d;
+
+        const plan = planBatchWrite({
+          cards: cards.map(toBatchInput),
+          skipV3: opts.skipV3,
+          knownBoundKeys: Object.keys(progressState.bindings),
+          freeBytes: d.freeBytes,
+        });
+        if (!plan.ok) {
+          const message = plan.error ?? '设备剩余空间不足';
+          Object.assign(batchState, {
+            running: false,
+            done: true,
+            aborted: true,
+            abortMessage: message,
+            items: batchState.items.map((i) => ({ ...i, status: 'not-run' as const, message: '空间预检未通过，未开始写入' })),
+            remaining: cards.length,
+            finishedAt: Date.now(),
+          });
+          updateBatchCounts();
+          pushToast('error', '空间预检未通过，批量已阻止', message, 9500);
+          return { ok: false, message, blocked: true };
+        }
+
+        const run = await runBatchFixedWrite(a, d.label, cards.map(toBatchInput), {
+          keyRetail: new Uint8Array(keyBuffer),
+          skipV3: opts.skipV3,
+          shouldStop: () => batchCancelRequested,
+          onStartItem: (card) => {
+            batchState.currentKey = card.key;
+            batchState.currentName = card.name;
+            deviceState.busyLabel = `批量写入 ${Math.min(batchState.completed + 1, batchState.total)}/${batchState.total}：${card.name}`;
+            deviceState.progress = { label: card.key, done: 0, total: 540 };
+          },
+          onChunkProgress: (written, total) => {
+            deviceState.progress = { label: batchState.currentName, done: written, total };
+          },
+          onItemDone: (item, index) => {
+            batchState.items[index] = { ...item };
+            batchState.completed = index + 1;
+            updateBatchCounts();
+          },
+          onWritten: async (_item, binding) => {
+            await addBindingRecord(binding);
+            deviceState.fixedDirExists = true;
+            deviceState.fixedPresence[binding.key] = {
+              exists: true,
+              checkedAt: Date.now(),
+              size: binding.size,
+              name: binding.fileName,
+            };
+          },
+        });
+
+        // Always reconcile afterwards (also after safe stop / abort) so bindings mirror the device.
+        try {
+          const reconciled = await reconcileFixed(a, d.label, { ...progressState.bindings });
+          if (reconciled.listed) {
+            await syncBindingRecords(reconciled.records);
+            deviceState.fixedDirExists = true;
+            deviceState.lastReconcileAt = Date.now();
+          }
+        } catch (err) {
+          log(`批量写入后对账失败：${describeError(err)}`);
+        }
+
+        const processed = run.written + run.skipped + run.failed;
+        Object.assign(batchState, {
+          running: false,
+          done: true,
+          total: run.total,
+          completed: processed,
+          items: run.items.map((i) => ({ ...i })),
+          written: run.written,
+          skipped: run.skipped,
+          failed: run.failed,
+          remaining: run.remaining,
+          currentKey: '',
+          currentName: '',
+          stopped: run.stopped,
+          aborted: run.aborted,
+          abortMessage: run.abortMessage ?? '',
+          finishedAt: Date.now(),
+        });
+
+        if (run.aborted) {
+          pushToast(
+            'error',
+            '批量写入已中止',
+            `已写入的 ${run.written} 张已保留在设备中，下次重新点击即可自动跳过续传。失败原因：${run.abortMessage ?? '未知错误'}`,
+            9500,
+          );
+        } else if (run.stopped) {
+          pushToast(
+            'info',
+            '已安全停止批量写入',
+            `已写入 ${run.written} 张并保留在设备中，剩余 ${run.remaining} 张未执行；当前卡片已正常关闭文件句柄，可稍后继续（会自动跳过已存在卡片）。`,
+            8000,
+          );
+        } else {
+          pushToast(
+            run.failed > 0 ? 'warning' : 'success',
+            '批量写入完成',
+            `成功 ${run.written} 张 · 跳过 ${run.skipped} 张（已存在 ${run.skippedExists} / V3 ${run.skippedV3}） · 失败 ${run.failed} 张`,
+            7500,
+          );
+        }
+        return { ok: true, result: run };
+      }),
+    );
+  } catch (err) {
+    const message = describeError(err);
+    Object.assign(batchState, {
+      running: false,
+      done: true,
+      aborted: true,
+      abortMessage: message,
+      finishedAt: Date.now(),
+    });
+    updateBatchCounts();
+    pushToast(
+      'error',
+      '批量写入失败',
+      `${message}。已写入的 ${batchState.written} 张已保留在设备中，下次重新点击即可自动跳过续传。`,
+      9500,
+    );
+    return { ok: false, message };
   }
 }
 

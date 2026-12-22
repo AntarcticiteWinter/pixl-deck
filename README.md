@@ -7,9 +7,23 @@
 ## 功能
 
 - **图鉴**：954+ 条 Amiibo，支持搜索（原名 / 中文译名 / 编号）、系列 / 游戏筛选、绑定状态与收藏筛选；图片按 `imgwebp → image → 内联 SVG 占位图` 逐级降级并懒加载。
-- **数据体验**：先渲染 IndexedDB 缓存或本地 `amiibo_fallback.json`（68 条四大系列兜底），再后台静默拉取远端 API（15 秒 `AbortController` 超时、并发去重）；`amiibo_extra.json` 本地增量补丁优先级最高。
+- **数据体验**：先渲染 IndexedDB 缓存或本地 `amiibo_fallback.json`（68 条四大系列兜底），再后台静默拉取远端 API（15 秒 `AbortController` 超时、并发去重）。**缓存超过 24 小时**才会自动静默刷新；对比更新前后的归一化主键集合，有新增时弹出轻量 Toast「已同步最新图鉴（新增 X 张）」。`amiibo_extra.json` 本地增量补丁与用户自定义卡优先级更高。
+- **自定义卡**：IndexedDB `custom_amiibos` 表（高于远端 API 与 `amiibo_extra.json`，刷新 / 清理远端缓存不会删除）。「+ 自定义卡」支持拖入 `.bin` 零密钥明文识别 `0x54–0x5F`（head / tail / 非零 variant）、手动录入、导入 / 导出 `custom_amiibos.json`（校验 + ID 归一化去重）、单张手动删除。
+- **认领设备现有 `.bin`**：顶栏「认领 .bin」与绑定弹窗内的明显入口，默认扫描根目录 / `/amiibo` / `/Fixed` / `/amiidb`，也可多选常见目录或输入自定义目录（自动规范前导 / 尾随斜杠并校验固件文件夹路径上限）；读取明文 ID 后一键归档到 Fixed（已存在绝不覆盖）；图鉴没有的 ID 自动建为自定义卡。
+- **多选与批量写入 Fixed**（需已加载有效 160B `key_retail.bin`）：
+  - 筛选区提供「批量选择」开关与「一键写入未拥有」快捷按钮；支持逐张勾选、全选当前筛选中的未拥有卡片、按系列快捷勾选未拥有卡片、清空选择；已绑定卡片置灰不可选（写入时也自动跳过）。
+  - 底部悬浮操作栏显示 `已选 X 张` + `预计占用 ≈ Y KB`（按 4 KB/张保守估算）+「批量生成并写入 Pixl.js」。
+  - 安全弹窗：未连接设备时提示连接（Demo 可完整跑通）；未加载密钥时内嵌自动读取 / 手动导入；**空间预检**按每张 4096 字节与 `0x10` 的 `free_bytes` 对比并预留 **128 KB**，不足时阻止开始并说明差额；提供默认勾选的「跳过含 variant 的 V3 卡片」选项。
+  - 通过 `SerialMutex` + `uploadFixedBin` 逐张串行生成写入，每张写前 `0x16` 大小写不敏感查重、已存在绝不覆盖；实时显示进度条、当前卡片、成功 / 跳过 / 失败计数与「安全停止」（当前卡片正常 `0x13` 关闭句柄后才停）；结束汇总并支持「仅重试失败项 / 继续写入未完成」，随后自动 `reconcileFixed` 对账绑定态。
+- **本地签发新卡（需用户自备 160B `key_retail.bin`）**：
+  - 连接后用 `0x16` 检测根目录是否存在 `key_retail.bin`（大小写不敏感）；仅在你点击「从 Pixl.js 自动读取密钥（仅留浏览器内存）」后才会通过 `0x14` 读取字节，绝不后台静默读取。
+  - 严格校验长度 `=== 160` 字节（两组 80B 主密钥）；540B 卡片 `.bin` 会被拒绝并给出明确提示。默认仅保存在内存，可选择记住到本机 IndexedDB，并支持「立即清除密钥」；保留手动选择 / 拖拽导入兜底。
+  - 纯浏览器 WebCrypto 实现 NTAG215 签发：随机 7 字节 UID（首字节 `0x04`）+ `BCC0 = 0x88 ^ u0 ^ u1 ^ u2` / `BCC1 = u3 ^ u4 ^ u5 ^ u6`，写入 head/tail（V3 variant 标注「V3 卡片生成请先实机测试兼容性」），经两轮 HMAC-SHA256 DRBG、AES-128-CTR 与 data/tag HMAC-SHA256 输出完整 **540B** 并做解密往返自检。
+  - 已加载有效密钥后可一键「生成并永久写入 Fixed」（不存在才生成，严格复用 `uploadFixedBin` 防覆盖 / 写后校验 / 可选 `0x1A`）与「生成全新随机 UID 写入 `_temp_spin.bin`」（绝不触碰 `Fixed/`）。
+  - 当页面处于非安全上下文（如局域网 `http://192.168.x.x`）或缺少 `crypto.subtle` 时，会明确提示 **WebCrypto 加密与 Web Bluetooth 均要求 HTTPS（如 GitHub Pages）或 localhost 访问**，不会静默失败。
+- **PWA 可安装**：通过 `vite-plugin-pwa` 生成 `manifest.webmanifest`（名称 `PixlDeck 像素卡组`、主题 / 背景 `#050507`、`display: standalone`、192/512 + maskable 真实 PNG 图标）与 Service Worker。SW 仅预缓存应用壳静态资源（JS / CSS / HTML / 本地资源），**不缓存 `amiiboapi.org` API 响应**（图鉴仍由 IndexedDB + 24h 刷新管理）；`raw.githubusercontent.com` 角色图片使用有上限的 `StaleWhileRevalidate` 运行时缓存（最多 400 条、30 天）；检测到新版本时弹出带「立即刷新」按钮的 Toast。
 - **四大主题**：`zelda` / `splatoon` / `acnh` / `mario` 通过 CSS 变量切换背景光晕、强调色与发光阴影；纯黑 `#050507` 展柜舞台，桌面右侧常驻详情、移动端抽屉。
-- **展柜**：中文译名、掉落概率池、累计解锁规则与里程碑、双层发光菱形次数条（内联 SVG，不依赖 Unicode 菱形字符，适配 `prefers-reduced-motion`）、`+1 已刷卡 / -1 / 重置` 校准与本地 00:00 每日计数。
+- **展柜与可核验奖励数据**：中文译名、结构化的掉落 / 解锁内容、累计解锁规则与里程碑、双层发光菱形次数条（内联 SVG，不依赖 Unicode 菱形字符，适配 `prefers-reduced-motion`）、`+1 已刷卡 / -1 / 重置` 校准与本地 00:00 每日计数。`src/data/rewards_zh.json`（v2）每条奖励包含 `game`、`unlockType`（`daily_drop` / `battle_wins` / `fixed_unlock` / `villager` / `fp_fighter`）、`condition`、`drops`（`nameZh`、`rarity`、可选精确 `rate`）、`source`、`verified`；**未逐条核验的条目一律不填 `rate` 并标记「社区整理 / 待核验」**，不编造百分比；`cardRewards` 为 52 张核心卡提供卡片级机制说明（Zelda 独家装备 / 滑翔伞布料 / 狼林克 / 伊波娜、斯普拉遁 3 胜场解锁、动森居民邀请等。累计里程碑明确标注为本地展柜玩法）。
 - **BLE 双轨**：真实 Web Bluetooth 适配器 + 内存 Demo 设备；无 Web Bluetooth 环境（Safari / Firefox / iOS / 非安全上下文）会给出明确引导。
 - **防丢存档**：
   - 固定卡只写 `${DRIVE}/Fixed/${amiiboKey}.bin`；写入前用 `0x16` 做**大小写不敏感**存在性检查，**已存在绝不覆盖**。
@@ -17,11 +31,25 @@
   - 临时新卡模式只操作根目录 `${DRIVE}/_temp_spin.bin`，绝不触碰 `Fixed/`。
   - 写后校验大小，兼容 532 / 540 / 572 字节 NTAG215 dump；`0x1A` 写入 head/tail 元信息失败只记警告。
   - 存档备份：单卡 `.bin` 下载、`Fixed/` 全量 `jszip` 打包导出。
-- **设置**：自定义 API 地址与恢复默认、缓存状态与清理、切卡自动 +1 开关（默认关闭）、可选本地 `key_retail.bin` 高级入口（默认仅内存；生成引擎只预留接口，不提供伪加密实现）。
+- **设置**：自定义 API 地址与恢复默认、缓存状态与清理、切卡自动 +1 开关（默认关闭）、本地 `key_retail.bin` 高级入口（自动读取 / 手动导入 / 立即清除 / 持久化可选项）与签发引擎状态、Pixl.js 固件发布页与合规声明。
+- **固件提示**：Pixl.js [v2.11.0+](https://github.com/solosky/pixl.js/releases) 已内置 `Read-only` 防误随机选项；带 variant 的 V3 新卡需固件 ≥ `v2.16.0`。
 
 ## 技术栈
 
-Vue 3 + TypeScript + Vite 5 + Tailwind CSS 3.4（postcss + autoprefixer）+ idb + lucide-vue-next + jszip。`vite.config.ts` 使用 `base: './'`，无 Vue Router（纯状态切换），所有资源与接口请求均为相对路径或完整绝对 URL，不使用站内根路径请求。
+Vue 3 + TypeScript + Vite 5 + Tailwind CSS 3.4（postcss + autoprefixer）+ idb + lucide-vue-next + jszip + vite-plugin-pwa。`vite.config.ts` 使用 `base: './'`，无 Vue Router（纯状态切换），所有资源与接口请求均为相对路径或完整绝对 URL，不使用站内根路径请求。
+
+### PWA 安装（桌面 / 手机）
+
+- **Chrome / Edge 桌面端**：用 HTTPS（GitHub Pages）或 `http://localhost` 打开站点，地址栏右侧会出现「安装 PixlDeck」图标（或菜单 →「安装 PixlDeck…」/「应用 → 将此站点作为应用安装」），点击即可作为独立窗口应用运行。
+- **Android Chrome**：菜单 →「添加到主屏幕 / 安装应用」；**iOS Safari**：分享 →「添加到主屏幕」（Web Bluetooth 在 iOS 仍不可用，仅可浏览图鉴与 Demo）。
+- 更新机制：新构建部署后，再次打开页面会弹出「发现 PixlDeck 新版本 · 立即刷新」Toast，点击后激活新 Service Worker 并重载。
+- 提示：PWA 安装与 Service Worker 同样要求 **HTTPS 或 localhost**；SW 不缓存 `amiiboapi.org` API 响应，图鉴更新仍由 IndexedDB 与 24h 静默刷新负责。
+
+## 已知使用提醒（务必阅读）
+
+1. **HTTPS / localhost 要求**：WebCrypto（`crypto.subtle`，本地签发新卡）与 Web Bluetooth 都只在安全上下文可用。请通过 GitHub Pages HTTPS 地址或 `http://localhost` 访问；在局域网 `http://192.168.x.x` 等非安全上下文打开时，页面会弹出明确提示，且无法生成新卡或连接蓝牙（Demo 仍可体验 UI）。桌面端仅 Chrome / Edge 支持 Web Bluetooth；Safari / Firefox / iOS 不支持。
+2. **V3 卡片兼容性**：含 `variant` 的 Amiibo V3 新卡需要 Pixl.js 固件 **≥ v2.16.0**；前端生成的 V3 卡片与批量写入中的 V3 卡片请先在实机上**单张测试兼容性**，批量弹窗默认勾选「跳过含 variant 的 V3 卡片」。
+3. **防丢档**：切换卡片或模式前，请等待 Switch 完成写入且 Pixl.js 回写落盘；《斯普拉遁》《大乱斗》等写进度游戏请使用固定卡模式，避免临时覆盖导致丢档。Pixl.js v2.11.0+ 可在模拟卡高级设置中开启 `Read-only` 防误随机。
 
 ## 本地调试
 
@@ -34,12 +62,51 @@ npm run preview
 ```
 
 - **真实设备**：使用桌面版 Chrome / Edge，打开 `http://localhost:5173`（或 HTTPS 部署地址），点击「蓝牙连接」，在弹窗中选择 `Pixl.js`。Safari / Firefox / iOS 不支持 Web Bluetooth。
-- **无硬件体验**：点击顶部「Demo」按钮，或保持 `Demo` 开启，应用会在内存中模拟 Pixl.js 2.16.0（含 `E:/Fixed`、`E:/amiibo/demo_*.bin`、分片写入进度）。
+- **无硬件体验**：点击顶部「Demo」按钮，或保持 `Demo` 开启，应用会在内存中模拟 Pixl.js 2.16.0（含 `E:/Fixed`、`E:/amiibo/demo_*.bin` 占位转储、只有合成全 0 字节的占位 `key_retail.bin` 与分片写入进度）。Demo 中的密钥与生成结果均为**合成演示数据**，不可用于真实设备；真实签发请使用你自己合法获取的 160B `key_retail.bin`。
 - **BLE 协议自测**（不影响 `vue-tsc` 与 `vite build`，`scripts/` 不在 `tsconfig.json` 的 `include` 内）：
 
 ```bash
+# BLE 安全逻辑 + 批量写入自测（防覆盖 / 对账 / 元信息 / 临时隔离 / 4KB 空间预检 / 跳过已存在 / V3 选项 / 安全停止）
 npx esbuild scripts/ble-selftest.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/ble-selftest.mjs
 node node_modules/.cache/ble-selftest.mjs
+
+# NTAG215 签发加解密往返自测（仅使用全 0 与脚本内构造的假密钥，不含真实密钥）
+npx esbuild scripts/keygen-selftest.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/keygen-selftest.mjs
+node node_modules/.cache/keygen-selftest.mjs
+
+# 开发期可选：导入本地下载的 MrCheeze/botw-tools 原始文本（amiibo.txt / all_drops.txt），
+# 输出含精确概率的标准化 JSON 片段；脚本不联网、不打包进 dist、无任何密钥依赖。
+npx esbuild scripts/import-botw-drops.ts --bundle --platform=node --format=esm --outfile=node_modules/.cache/import-botw-drops.mjs
+node node_modules/.cache/import-botw-drops.mjs ./amiibo.txt --out=./botw-amiibo-drops.json
+node node_modules/.cache/import-botw-drops.mjs ./all_drops.txt --out=./botw-all-drops.json --table=Honeyvore_Bear
+```
+
+> `scripts/keygen-selftest.ts` 验证：160B 严格校验与 540B 拒绝、UID/BCC0/BCC1 公式、`pack → unpack → pack` 字节级往返一致、篡改密文被拒、variant 字段解析。另在开发期用同一假密钥与 maboii.js 参考实现逐字节比对 `pack` 输出完全一致。
+>
+> `scripts/import-botw-drops.ts` 输出格式为 `botw-drops/v1`（`entries[].sections[].drops[]` 含 `nameEn`、`rate`、`rarity`），核对无误后再把 `rate` 合并进 `src/data/rewards_zh.json` 并设置 `verified: true`。**前端内置数据不会编造精确百分比**：当前所有手写条目均为 `verified: false` 且不含 `rate`，待核验清单（Zelda 各卡具体掉率与部分独家物品、Splatoon 3 各角色装备场次/2 代存档规则、ACNH 特别角色海报条件、马力欧系列奖励）需按上述脚本或官方源逐条确认后升级。
+
+## 奖励数据（`src/data/rewards_zh.json` v2）
+
+- `rewards.<theme>`：主题级 `game`、`unlockType`、`condition`、`source`、`verified`、`drops[]`（`nameZh` / `rarity` / 可选 `rate`）、展示用 `rules` 与本地里程碑 `milestones`。
+- `cardRewards.<normalizeAmiiboId>`：核心卡的卡片级覆盖（52 条，含 Zelda 主要角色卡、斯普拉遁 3 偶像 / 章鱼 / 鱿鱼卡、动森主要村民与特别角色卡）；UI 右侧展柜优先显示卡片级内容，`drops` 未填 `rate` 时显示「待核验」且不渲染百分比条。
+- 兼容层：`src/services/rewards.ts` 提供 `getCardRewardSet()` / `getUnlockTypeLabel()` / `hasCompleteRates()`，旧有主题分类、中文名与里程碑保持可用。
+
+## 图鉴快照每周同步（GitHub Actions）
+
+- 工作流：`.github/workflows/sync-amiibo.yml`（`cron: '0 4 * * 1'` 每周一 04:00 UTC + 手动 `workflow_dispatch`）。
+- 脚本：`scripts/sync-amiibo.mjs` 请求 `https://amiiboapi.org/api/amiibo/`，严格校验 HTTP 200、`Array.isArray(json.amiibo)` 且有效条数 `>= 900`，按统一字段精简后仅写入 `src/data/amiibo_fallback.json`；**绝不修改** `rewards_zh.json` 与 `amiibo_extra.json`。
+- 仅当内容有变化时才 commit 到 `main`；由于 GitHub 默认禁止 `GITHUB_TOKEN` 推送触发其他 workflow，`sync-amiibo.yml` 在快照变化时**直接内置 `deploy` job**（`npm ci` + `npm run build` + Pages 部署），无需额外 PAT。
+- 启用前请在仓库 **Settings → Actions → General → Workflow permissions** 选择 **Read and write permissions**（保存），并确认 **Settings → Pages → Source** 已设为 **GitHub Actions**。
+
+```mermaid
+flowchart LR
+  cron[每周一 04:00 UTC] --> fetch[拉取 amiiboapi.org]
+  fetch --> validate{HTTP 200 & >=900 条?}
+  validate -- 否 --> fail[失败退出，不改快照]
+  validate -- 是 --> diff{fallback 有变化?}
+  diff -- 否 --> done[结束]
+  diff -- 是 --> commit[仅提交 amiibo_fallback.json]
+  commit --> deploy[同工作流内构建并部署 Pages]
 ```
 
 ## GitHub Pages 部署（3 步）
@@ -70,35 +137,48 @@ node node_modules/.cache/ble-selftest.mjs
 ## 目录结构
 
 ```
-.github/workflows/deploy.yml   GitHub Pages 部署
+.github/workflows/deploy.yml         GitHub Pages 部署（deploy job concurrency: pages / cancel-in-progress: false）
+.github/workflows/sync-amiibo.yml    每周图鉴快照同步（变化时内置部署，deploy job 同 concurrency: pages）
 public/favicon.svg
-scripts/ble-selftest.ts        BLE 安全逻辑无头自测（不参与构建）
+public/icons/                        icon-192.png / icon-512.png / icon-maskable-512.png / apple-touch-icon.png
+scripts/ble-selftest.ts              BLE + 批量写入安全逻辑自测（不参与构建）
+scripts/keygen-selftest.ts           NTAG215 加解密往返自测（假密钥，不参与构建）
+scripts/sync-amiibo.mjs              每周快照抓取 / 严格校验脚本
+scripts/import-botw-drops.ts         开发期 botw-tools 掉率文本导入脚本（不联网、不进 dist）
 src/
-  App.vue                      主舞台（筛选、网格、详情、弹窗编排）
-  components/                  TopBar / CatalogFilters / AmiiboCard / AmiiboImage /
-                               DetailPanel / DiamondCounter / BindModal / SettingsModal /
-                               BackupModal / GuidanceModal / BaseModal / Toasts
-  data/                        amiibo_fallback.json / amiibo_extra.json / rewards_zh.json
+  App.vue                            主舞台（筛选、网格、详情、批量选择、弹窗编排）
+  pwa.ts                             Service Worker 注册与更新提示 Toast
+  components/                        TopBar / CatalogFilters / AmiiboCard / AmiiboImage /
+                                     DetailPanel / DiamondCounter / BaseModal / Toasts /
+                                     BindModal / SettingsModal / BackupModal / GuidanceModal /
+                                     KeyImportPanel / CustomCardModal / ClaimModal / BatchWriteModal
+  data/                              amiibo_fallback.json / amiibo_extra.json / rewards_zh.json
   services/
-    amiibo/                    normalize.ts / catalog.ts / keyGenerator.ts
-    ble/                       protocol.ts / pixlClient.ts / webBluetoothAdapter.ts /
-                               demoAdapter.ts / library.ts / mutex.ts / types.ts
+    amiibo/                          normalize.ts / catalog.ts / custom.ts / keyGenerator.ts
+    ble/                             protocol.ts / pixlClient.ts / webBluetoothAdapter.ts /
+                                     demoAdapter.ts / library.ts / mutex.ts / types.ts / batch.ts
     db.ts / settings.ts / rewards.ts
-  stores/                      catalog / settings / progress / device / keyRetail / toasts
-  types/                       index.ts / settings.ts
-  utils/                       format.ts / download.ts
-THIRD_PARTY_NOTICES.md         Mochi（MIT）等第三方声明
+  stores/                            catalog / custom / settings / progress / device /
+                                     keyRetail / toasts
+  types/                             index.ts / settings.ts
+  utils/                             format.ts / download.ts
+THIRD_PARTY_NOTICES.md               Mochi / maboii.js / amiitool 等第三方声明
 ```
 
 ## 数据与合规
 
 - 图鉴源：`https://amiiboapi.org/api/amiibo/`（活跃仓库 `8bitDream/AmiiboAPI`，MIT），可在设置页切换自定义镜像。
-- 不内置、不提交、不上传任何 `key_retail.bin` 或受版权保护的 `.bin` 转储；`.gitignore` 忽略 `*.bin`、`_ref_mochi/`、`_ref_pixl/`。
-- BLE 传输与 MTU 探测部分改编自 [Mochi](https://github.com/tasken/Mochi)（MIT），声明见 `THIRD_PARTY_NOTICES.md`。
+- **合规声明**：本站为纯静态工具，**不提供、不托管、不外链任何 `.bin` 卡片转储与 `key_retail.bin` 下载**；不内置、不提交、不上传任何密钥或受版权保护的卡片数据。密钥只来自用户合法获取并在本机导入 / 由用户点击从自己设备读取的文件，仅保存在浏览器内存（或用户显式勾选后的本机 IndexedDB）。请遵守当地法律法规。
+- `.gitignore` 忽略 `*.bin`、`key_retail.bin`、`_ref_mochi/`、`_ref_pixl/`、`_ref_maboii/`、`.tmp/`。
+- 图鉴 / 奖励数据来源：AmiiboAPI（`8bitDream/AmiiboAPI`，MIT）、Zelda Wiki、Inkipedia、Nookipedia 与 `MrCheeze/botw-tools`（仅作为来源参考与导入脚本目标；不随仓库分发其原始文本）。所有手写奖励条目均标记 `verified: false` 并省略精确概率，详见上文「奖励数据」。
+- BLE 传输与 MTU 探测部分改编自 [Mochi](https://github.com/tasken/Mochi)（MIT）；NTAG215 签发算法基于 [maboii.js](https://github.com/Entrivax/maboii.js)（MIT）与 amiitool 公开算法并用 WebCrypto 重写，声明见 `THIRD_PARTY_NOTICES.md`。
+- 两个 Pages 部署 job（`deploy.yml` 的 `deploy` 与 `sync-amiibo.yml` 的 `deploy`）使用完全一致的 `concurrency: { group: pages, cancel-in-progress: false }`，避免每周快照同步与普通推送同时部署 Pages 时互相取消或争抢环境。
 
 ## 校验
 
 ```bash
 npx vue-tsc --noEmit
 npm run build
+npm ci --dry-run
+# 以及上文两个 Node 自测（ble-selftest 含批量写入用例 / keygen-selftest）
 ```

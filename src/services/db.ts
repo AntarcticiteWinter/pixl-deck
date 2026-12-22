@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { BindingRecord, CatalogCacheRecord, ProgressRecord } from '../types';
+import type { Amiibo, BindingRecord, CatalogCacheRecord, ProgressRecord } from '../types';
 
 interface PixlDeckDB extends DBSchema {
   kv: {
@@ -14,10 +14,15 @@ interface PixlDeckDB extends DBSchema {
     key: string;
     value: ProgressRecord;
   };
+  /** User-defined cards. Highest priority in the catalog; never cleared with remote cache. */
+  custom_amiibos: {
+    key: string;
+    value: Amiibo;
+  };
 }
 
 const DB_NAME = 'pixldeck';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<PixlDeckDB>> | null = null;
 
@@ -28,6 +33,9 @@ function getDB(): Promise<IDBPDatabase<PixlDeckDB>> {
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
         if (!db.objectStoreNames.contains('bindings')) db.createObjectStore('bindings', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('progress')) db.createObjectStore('progress', { keyPath: 'key' });
+        if (!db.objectStoreNames.contains('custom_amiibos')) {
+          db.createObjectStore('custom_amiibos', { keyPath: 'key' });
+        }
       },
     });
   }
@@ -173,4 +181,38 @@ export async function putProgress(record: ProgressRecord): Promise<void> {
   } catch (err) {
     console.warn('[db] write progress failed', err);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* User custom cards (kept across remote-cache clears and refreshes)   */
+/* ------------------------------------------------------------------ */
+
+export async function getAllCustomAmiibos(): Promise<Amiibo[]> {
+  try {
+    const db = await getDB();
+    return await db.getAll('custom_amiibos');
+  } catch (err) {
+    console.warn('[db] read custom amiibos failed', err);
+    return [];
+  }
+}
+
+export async function putCustomAmiibo(record: Amiibo): Promise<void> {
+  const db = await getDB();
+  await db.put('custom_amiibos', record);
+}
+
+export async function putCustomAmiibos(records: Amiibo[]): Promise<void> {
+  if (records.length === 0) return;
+  const db = await getDB();
+  const tx = db.transaction('custom_amiibos', 'readwrite');
+  for (const record of records) {
+    await tx.store.put(record);
+  }
+  await tx.done;
+}
+
+export async function deleteCustomAmiibo(key: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('custom_amiibos', key);
 }

@@ -32,6 +32,15 @@ const toneClass: Record<ToastKind, string> = {
             <p class="text-sm font-medium leading-snug text-zinc-100">{{ toast.title }}</p>
             <p v-if="toast.detail" class="mt-0.5 whitespace-pre-line break-words text-xs leading-relaxed text-zinc-400">{{ toast.detail }}</p>
           </div>
+          <div v-if="toast.action" class="mt-1.5">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 rounded-lg border border-accent/35 bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent transition hover:bg-accent/20"
+              @click="toast.action.run(); dismissToast(toast.id)"
+            >
+              {{ toast.action.label }}
+            </button>
+          </div>
           <button type="button" class="-mr-1 -mt-1 rounded-lg p-1 text-zinc-500 transition hover:bg-white/5 hover:text-zinc-200" aria-label="关闭提示" @click="dismissToast(toast.id)">
             <X :size="14" />
           </button>

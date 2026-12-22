@@ -1,18 +1,33 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { AlertTriangle, CheckCircle2, HardDrive, Loader2, RefreshCw, ShieldCheck, Upload } from 'lucide-vue-next';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  HardDrive,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+} from 'lucide-vue-next';
 import type { Amiibo, DeviceMode } from '../types';
 import BaseModal from './BaseModal.vue';
+import KeyImportPanel from './KeyImportPanel.vue';
 import type { DeviceBinCandidate, TempWriteResult, UploadFixedResult } from '../services/ble/library';
 import { isFirmwareBelow } from '../services/ble/library';
 import { COMMON_NTAG215_SIZES } from '../services/ble/protocol';
 import { getZhName } from '../services/rewards';
 import { progressState } from '../stores/progress';
+import { keyRetailState } from '../stores/keyRetail';
 import {
   bindFixedCard,
   checkFixedFile,
   deviceState,
   fixedPathHint,
+  generateFixedFromKey,
+  generateTempFromKey,
   scanDeviceBins,
   tempPathHint,
   writeTempCard,
@@ -21,17 +36,23 @@ import {
 import { pushToast } from '../stores/toasts';
 import { formatBytes } from '../utils/format';
 
-const props = defineProps<{
-  open: boolean;
-  card: Amiibo | null;
-  mode: DeviceMode;
-}>();
+const props = withDefaults(
+  defineProps<{
+    open: boolean;
+    card: Amiibo | null;
+    mode: DeviceMode;
+    /** Optional .bin chosen from the custom-card flow; prefilled into the local source tab. */
+    initialFile?: File | null;
+  }>(),
+  { initialFile: null },
+);
 
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'bound', payload: UploadFixedResult): void;
   (e: 'temp-written', payload: { card: Amiibo; result: TempWriteResult }): void;
   (e: 'use-existing', payload: { card: Amiibo; path: string; size?: number }): void;
+  (e: 'open-claim'): void;
 }>();
 
 const tab = ref<'local' | 'device'>('local');
@@ -43,6 +64,7 @@ const selectedDevicePath = ref('');
 const scannedOnce = ref(false);
 const scanning = ref(false);
 const checking = ref(false);
+const genBusy = ref(false);
 const existsBlocked = ref<{ name: string; size: number; path: string } | null>(null);
 
 const zhName = computed(() => (props.card ? getZhName(props.card) : ''));
@@ -88,7 +110,7 @@ const variantBlocked = computed(() => {
   return Boolean(version) && isFirmwareBelow(version, '2.16.0');
 });
 
-const busyAction = computed(() => checking.value || deviceState.busy);
+const busyAction = computed(() => checking.value || genBusy.value || deviceState.busy);
 const canSubmit = computed(() => Boolean(source.value) && !busyAction.value && !variantBlocked.value);
 const progressPercent = computed(() => {
   const p = deviceState.progress;
@@ -113,13 +135,19 @@ function resetState(): void {
   scannedOnce.value = false;
   scanning.value = false;
   checking.value = false;
+  genBusy.value = false;
   existsBlocked.value = null;
 }
 
 watch(
   () => [props.open, props.card?.key, props.mode] as const,
   ([open]) => {
-    if (open) resetState();
+    if (!open) return;
+    resetState();
+    if (props.initialFile) {
+      tab.value = 'local';
+      setLocalFile(props.initialFile);
+    }
   },
 );
 
@@ -221,6 +249,32 @@ async function onPrimary(): Promise<void> {
   }
 }
 
+async function onGenerate(): Promise<void> {
+  const card = props.card;
+  if (!card || !keyRetailState.loaded || busyAction.value || variantBlocked.value) return;
+  genBusy.value = true;
+  existsBlocked.value = null;
+  try {
+    if (isTemp.value) {
+      const outcome = await generateTempFromKey(card);
+      if (outcome.ok) emit('temp-written', { card, result: outcome.result });
+      return;
+    }
+    const outcome = await generateFixedFromKey(card);
+    if (outcome.ok) {
+      emit('bound', outcome.result);
+    } else if (outcome.reason === 'exists') {
+      existsBlocked.value = {
+        name: `${card.key}.bin`,
+        size: existsInfo.value?.size ?? deviceState.fixedPresence[card.key]?.size ?? 0,
+        path: fixedPathHint(card.key),
+      };
+    }
+  } finally {
+    genBusy.value = false;
+  }
+}
+
 function close(): void {
   if (busyAction.value) return;
   emit('close');
@@ -260,6 +314,18 @@ function close(): void {
         <AlertTriangle :size="15" class="mt-0.5 shrink-0" />
         <p>当前固件 {{ deviceState.info?.version }} 低于 2.16.0，不支持带 variant 的 Amiibo V3 卡片，请先升级 Pixl.js 固件。</p>
       </div>
+
+      <!-- Claim existing device .bin: prominent entry -->
+      <button
+        type="button"
+        class="btn-soft w-full text-xs"
+        :disabled="busyAction"
+        title="扫描 Pixl.js 现有 .bin，读取 0x54–0x5F 明文 ID 后一键认领并归档绑定"
+        @click="emit('open-claim')"
+      >
+        <Search :size="14" />
+        扫描 Pixl.js 现有 .bin 认领绑定
+      </button>
 
       <!-- Fixed file exists / already bound: HARD STOP -->
       <template v-if="fixedBlocked">
@@ -385,6 +451,45 @@ function close(): void {
           <div v-if="deviceState.progress" class="mt-2 h-1.5 overflow-hidden rounded-full bg-black/50">
             <div class="progress-stripe h-full rounded-full transition-[width] duration-150" :style="{ width: `${progressPercent}%` }" />
           </div>
+        </div>
+
+        <!-- Key-based local generation (optional, requires valid 160B key_retail.bin) -->
+        <div class="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3">
+          <div class="mb-2 flex items-center gap-2">
+            <KeyRound :size="14" class="text-accent" />
+            <span class="text-xs font-semibold text-zinc-100">
+              {{ keyRetailState.loaded ? '用本机 160B 密钥直接签发新卡' : '加载 key_retail.bin（可选）' }}
+            </span>
+          </div>
+          <template v-if="keyRetailState.loaded">
+            <div class="space-y-2">
+              <p class="text-[11px] leading-relaxed text-zinc-400">
+                已加载 160B 密钥。无需准备 .bin：随机生成 0x04 开头 UID、计算 BCC0/BCC1、写入 head/tail，通过 AES-128-CTR + HMAC-SHA256 输出 540B，并复用同一防覆盖上传流程。
+              </p>
+              <p v-if="card.variant" class="text-[11px] leading-relaxed text-amber-300/90">
+                V3 卡片生成请先实机测试兼容性（含 variant，当前输出 540B NTAG215 格式）。
+              </p>
+              <button
+                type="button"
+                class="btn-outline w-full text-xs"
+                :disabled="busyAction || variantBlocked"
+                :title="isTemp ? '生成全新随机 UID 覆盖写入 _temp_spin.bin' : '生成并永久写入 Fixed；已存在绝不覆盖'"
+                @click="onGenerate"
+              >
+                <Loader2 v-if="genBusy" :size="14" class="animate-spin" />
+                <Sparkles v-else :size="14" />
+                {{ isTemp ? '生成全新随机 UID 写入 _temp_spin.bin' : '生成并永久写入 Fixed' }}
+              </button>
+              <p class="text-[10px] leading-relaxed text-zinc-500">
+                {{
+                  isTemp
+                    ? '每次生成全新 UID；仅覆盖 _temp_spin.bin，绝不触碰 Fixed 目录。'
+                    : '写入前仍先用 0x16 检查 Fixed/<key>.bin（大小写不敏感）；若已存在，绝不覆盖也不写入。'
+                }}
+              </p>
+            </div>
+          </template>
+          <KeyImportPanel v-else compact />
         </div>
       </template>
     </div>

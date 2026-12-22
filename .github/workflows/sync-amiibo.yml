@@ -1,0 +1,101 @@
+name: Weekly Amiibo Snapshot Sync
+
+on:
+  schedule:
+    # Every Monday 04:00 UTC
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+# GITHUB_TOKEN pushes do not trigger other workflows (e.g. deploy.yml), so this
+# workflow also rebuilds and deploys Pages directly when the snapshot changed.
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: weekly-amiibo-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Fetch, validate and update snapshot
+        run: node scripts/sync-amiibo.mjs
+
+      - name: Commit snapshot only when changed
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- src/data/amiibo_fallback.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "No snapshot changes."
+            exit 0
+          fi
+          # Hard guard: only the fallback snapshot may be committed by this workflow.
+          git add src/data/amiibo_fallback.json
+          STAGED="$(git diff --cached --name-only)"
+          if [ "$STAGED" != "src/data/amiibo_fallback.json" ]; then
+            echo "Unexpected staged files: $STAGED" >&2
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): weekly amiibo snapshot sync"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    # Shared Pages concurrency group — must stay identical to deploy.yml's deploy job.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    runs-on: ubuntu-latest.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout updated main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

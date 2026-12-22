@@ -499,14 +499,63 @@ export interface DeviceBinCandidate {
   size: number;
 }
 
-/** Shallow scan of root, /amiibo and /Fixed for existing .bin files. */
-export async function listDeviceBinCandidates(adapter: DeviceAdapter, driveLabel: string): Promise<DeviceBinCandidate[]> {
+/** Common directories scanned for existing .bin files (root, /amiibo, /Fixed, /amiidb). */
+export const DEFAULT_SCAN_PREFIXES = ['/', '/amiibo', '/Fixed', '/amiidb'] as const;
+
+export interface ResolvedScanDir {
+  /** Normalized prefix: '' for root, otherwise '/foo' (no trailing slash). */
+  prefix: string;
+  /** Full device folder path, e.g. 'E:/amiidb' or 'E:/'. */
+  path: string;
+  label: string;
+}
+
+/**
+ * Normalizes a user-supplied scan directory: accepts '/amiidb', 'amiidb', 'E:/amiidb/'
+ * or 'E:\\amiidb', strips leading/trailing slashes, and validates the firmware folder-path limit.
+ */
+export function resolveScanPrefix(
+  raw: string,
+  driveLabel: string,
+): { ok: true; dir: ResolvedScanDir } | { ok: false; message: string } {
   const label = driveLabel.toUpperCase();
-  const dirs: Array<{ path: string; prefix: string }> = [
-    { path: `${label}:/`, prefix: '' },
-    { path: `${label}:/amiibo`, prefix: '/amiibo' },
-    { path: `${label}:/Fixed`, prefix: '/Fixed' },
-  ];
+  let value = raw.trim().replace(/\\/g, '/');
+  if (!value) return { ok: false, message: '扫描目录不能为空' };
+  const driveMatch = /^[A-Za-z]:(\/.*)?$/.exec(value);
+  if (driveMatch) value = driveMatch[1] ?? '/';
+  if (!value.startsWith('/')) value = `/${value}`;
+  value = value.replace(/\/{2,}/g, '/');
+  if (value.length > 1 && value.endsWith('/')) value = value.slice(0, -1);
+  if (value === '/') return { ok: true, dir: { prefix: '', path: `${label}:/`, label: '根目录 /' } };
+  if (value.split('/').filter(Boolean).some((seg) => seg === '.' || seg === '..')) {
+    return { ok: false, message: '扫描目录不能包含 . 或 ..' };
+  }
+  const path = `${label}:${value}`;
+  try {
+    validateRemotePath(path, 'folder');
+  } catch (err) {
+    return { ok: false, message: errorText(err) };
+  }
+  return { ok: true, dir: { prefix: value, path, label: value } };
+}
+
+/** Shallow scan of the selected directories (defaults: root, /amiibo, /Fixed, /amiidb). */
+export async function listDeviceBinCandidates(
+  adapter: DeviceAdapter,
+  driveLabel: string,
+  prefixes: string[] = [...DEFAULT_SCAN_PREFIXES],
+): Promise<DeviceBinCandidate[]> {
+  const label = driveLabel.toUpperCase();
+  const dirs: ResolvedScanDir[] = [];
+  const seenDirs = new Set<string>();
+  for (const prefix of prefixes) {
+    const res = resolveScanPrefix(prefix, label);
+    if (!res.ok) continue;
+    const key = res.dir.path.toLowerCase();
+    if (seenDirs.has(key)) continue;
+    seenDirs.add(key);
+    dirs.push(res.dir);
+  }
   const found: DeviceBinCandidate[] = [];
   const seen = new Set<string>();
   for (const dir of dirs) {
@@ -517,8 +566,13 @@ export async function listDeviceBinCandidates(adapter: DeviceAdapter, driveLabel
       continue;
     }
     for (const entry of entries) {
-      if (entry.type !== 'file' || !entry.name.toLowerCase().endsWith('.bin')) continue;
-      const path = `${label}:${dir.prefix}/${entry.name}`;
+      if (entry.type !== 'file') continue;
+      const lowerName = entry.name.toLowerCase();
+      if (!lowerName.endsWith('.bin')) continue;
+      // System / key files are not card dumps; tiny blobs are not NTAG215 dumps.
+      if (lowerName === 'key_retail.bin' || lowerName === 'settings.bin') continue;
+      if (entry.size < 400) continue;
+      const path = dir.prefix ? `${label}:${dir.prefix}/${entry.name}` : `${label}:/${entry.name}`;
       const lower = path.toLowerCase();
       if (seen.has(lower)) continue;
       seen.add(lower);

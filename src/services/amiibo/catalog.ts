@@ -61,16 +61,21 @@ export const fallbackCatalog: Amiibo[] = normalizeCatalogPayload(fallbackRaw, 'f
 export const extraCatalog: Amiibo[] = normalizeCatalogPayload(extraRaw, 'extra');
 
 /**
- * Three-layer merge:
- *   fallback (offline base) -> remote / IndexedDB cache -> local extra patch (highest priority)
+ * Three-layer merge (plus user custom cards on top):
+ *   fallback (offline base) -> remote / IndexedDB cache -> local extra patch -> custom_amiibos (highest)
  */
-export function mergeCatalog(primary: Amiibo[] | null | undefined, extra: Amiibo[] = extraCatalog): Amiibo[] {
+export function mergeCatalog(
+  primary: Amiibo[] | null | undefined,
+  extra: Amiibo[] = extraCatalog,
+  custom: Amiibo[] = [],
+): Amiibo[] {
   const map = new Map<string, Amiibo>();
   for (const item of fallbackCatalog) map.set(item.key, item);
   if (primary) {
     for (const item of primary) map.set(item.key, item);
   }
   for (const item of extra) map.set(item.key, item);
+  for (const item of custom) map.set(item.key, item);
   return [...map.values()];
 }
 

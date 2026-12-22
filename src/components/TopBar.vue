@@ -6,6 +6,7 @@ import {
   Bluetooth,
   FlaskConical,
   Loader2,
+  Search,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -22,7 +23,11 @@ import {
 } from '../stores/device';
 import { pushToast } from '../stores/toasts';
 
-const emit = defineEmits<{ (e: 'open-settings'): void; (e: 'open-backup'): void }>();
+const emit = defineEmits<{
+  (e: 'open-settings'): void;
+  (e: 'open-backup'): void;
+  (e: 'open-claim'): void;
+}>();
 
 const THEME_OPTIONS: Array<{ key: ThemeKey; label: string; glyph: string }> = [
   { key: 'zelda', label: '塞尔达传说', glyph: '塞' },
@@ -196,6 +201,18 @@ function onModeClick(mode: 'fixed' | 'temp'): void {
             {{ theme.glyph }}
           </button>
         </div>
+
+        <!-- Claim existing device .bin -->
+        <button
+          type="button"
+          class="btn-soft text-xs"
+          title="扫描 Pixl.js 现有 .bin 并认领绑定（读取明文 ID → 归档到 Fixed）"
+          @click="emit('open-claim')"
+        >
+          <Search :size="14" />
+          <span class="hidden md:inline">认领 .bin</span>
+          <span class="md:hidden">认领</span>
+        </button>
 
         <!-- Backup / settings -->
         <button type="button" class="icon-btn" title="存档备份（单卡下载 / 批量 zip）" aria-label="打开备份弹窗" @click="emit('open-backup')">

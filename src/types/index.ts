@@ -1,7 +1,7 @@
 export type ThemeKey = 'zelda' | 'splatoon' | 'acnh' | 'mario';
 export type RewardThemeKey = ThemeKey | 'generic';
 export type DeviceMode = 'fixed' | 'temp';
-export type AmiiboSource = 'remote' | 'cache' | 'fallback' | 'extra';
+export type AmiiboSource = 'remote' | 'cache' | 'fallback' | 'extra' | 'custom';
 
 export interface AmiiboRaw {
   amiiboSeries?: string;
@@ -63,11 +63,18 @@ export interface ProgressRecord {
   lastScanAt: number | null;
 }
 
+export type UnlockType = 'daily_drop' | 'battle_wins' | 'fixed_unlock' | 'villager' | 'fp_fighter';
+
 export interface RewardDrop {
   id: string;
-  name: string;
+  nameZh: string;
   rarity: 'common' | 'rare' | 'epic';
-  probability: number;
+  /**
+   * Exact percentage — ONLY filled when verified against decompiled text / official sources
+   * (e.g. imported via scripts/import-botw-drops.ts). Omitted when unverified.
+   */
+  rate?: number;
+  source?: string;
 }
 
 export interface RewardMilestone {
@@ -78,6 +85,12 @@ export interface RewardMilestone {
 }
 
 export interface RewardSet {
+  game?: string;
+  unlockType?: UnlockType;
+  condition?: string;
+  source?: string;
+  sourceUrl?: string;
+  verified?: boolean;
   drops: RewardDrop[];
   rules: string[];
   milestones: RewardMilestone[];
@@ -96,8 +109,12 @@ export interface RewardsData {
   version: number;
   updatedAt: string;
   note: string;
+  disclaimer?: string;
+  unlockTypes?: Record<UnlockType, string>;
   themes: Record<ThemeKey, RewardThemeConfig>;
   rewards: Record<ThemeKey, RewardSet>;
+  /** Per-card overrides merged on top of the theme reward set (keyed by normalizeAmiiboId). */
+  cardRewards?: Record<string, Partial<RewardSet>>;
   genericRewards: RewardSet;
   zhSeries: Record<string, string>;
   zhNames: Record<string, string>;

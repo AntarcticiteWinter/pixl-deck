@@ -31,6 +31,14 @@ import {
   VFS_OPEN_WRITE,
 } from '../src/services/ble/protocol';
 import { normalizeAmiiboId } from '../src/services/amiibo/normalize';
+import {
+  assessBatchSpace,
+  estimateFixedBytes,
+  FIXED_CLUSTER_BYTES,
+  planBatchWrite,
+  RESERVED_FREE_BYTES,
+  runBatchFixedWrite,
+} from '../src/services/ble/batch';
 
 async function main(): Promise<void> {
   /* ---------------- protocol encoding ---------------- */
@@ -153,7 +161,157 @@ async function main(): Promise<void> {
   assert.ok(Array.isArray(recreated));
 
   await adapter.disconnect();
-  console.log('BLE self-test passed: protocol encoding, drive selection, anti-overwrite, reconcile, temp isolation, 0x1A warning tolerance.');
+
+  /* ------------------------- batch write safety ------------------------- */
+  // 4 KB cluster estimate + 128 KB reserved space pre-check.
+  assert.equal(FIXED_CLUSTER_BYTES, 4096);
+  assert.equal(RESERVED_FREE_BYTES, 128 * 1024);
+  assert.equal(estimateFixedBytes(3), 12288);
+  assert.equal(assessBatchSpace(0, 0).ok, true);
+  // Exactly fits: 256 KB free - 128 KB reserved = 128 KB usable = 32 cards * 4 KB.
+  assert.equal(assessBatchSpace(32, 256 * 1024).ok, true);
+  assert.equal(assessBatchSpace(33, 256 * 1024).ok, false);
+  assert.equal(assessBatchSpace(33, 256 * 1024).shortfallBytes, 4096);
+  assert.equal(assessBatchSpace(1, RESERVED_FREE_BYTES).ok, false);
+  assert.equal(assessBatchSpace(1, RESERVED_FREE_BYTES + 4096).ok, true);
+
+  const batchAdapter = new DemoAdapter();
+  await batchAdapter.connect();
+  const zeroKey = new Uint8Array(160); // synthetic all-zero test key, never a real key
+  const batchA = '0a0a0a0a_01010101';
+  const batchB = '0b0b0b0b_02020202';
+  const batchV3 = '0c0c0c0c_03030303_00000001';
+  const batchCards = [
+    { key: batchA, name: 'Batch A' },
+    { key: batchB, name: 'Batch B' },
+    { key: batchV3, name: 'Batch V3', variant: '00000001' },
+  ];
+
+  // Insufficient space MUST be blocked by planBatchWrite (e.g. 20 cards -> 80 KB, usable 32 KB).
+  const blocked = planBatchWrite({
+    cards: batchCards,
+    skipV3: true,
+    knownBoundKeys: [],
+    freeBytes: RESERVED_FREE_BYTES + 32 * 1024,
+  });
+  assert.equal(blocked.planned.length, 2);
+  assert.equal(blocked.skippedV3.length, 1);
+  assert.equal(blocked.space.neededBytes, 8192);
+  assert.equal(blocked.ok, true, '8 KB needed fits into 32 KB usable');
+  const blockedMore = planBatchWrite({
+    cards: Array.from({ length: 20 }, (_, i) => ({ key: `0a0a0a0a_000000${String(i).padStart(2, '0')}`, name: `N${i}` })),
+    skipV3: false,
+    knownBoundKeys: [],
+    freeBytes: RESERVED_FREE_BYTES + 32 * 1024,
+  });
+  assert.equal(blockedMore.ok, false);
+  assert.ok(blockedMore.error && blockedMore.error.includes('空间不足') && blockedMore.error.includes('4 KB'));
+
+  // Pre-existing file MUST be skipped and never overwritten; bound keys excluded from estimate.
+  const existingBytes = new Uint8Array(540).fill(0xaa);
+  await uploadFixedBin(batchAdapter, 'E', batchA, existingBytes);
+  const plan = planBatchWrite({
+    cards: batchCards,
+    skipV3: true,
+    knownBoundKeys: [batchA],
+    freeBytes: 1024 * 1024,
+  });
+  assert.equal(plan.ok, true);
+  assert.deepEqual(plan.planned.map((c) => c.key), [batchB]);
+  assert.equal(plan.skippedKnownBound.length, 1);
+  assert.equal(plan.skippedV3.length, 1);
+
+  const batchRun = await runBatchFixedWrite(batchAdapter, 'E', batchCards, { keyRetail: zeroKey, skipV3: true });
+  assert.deepEqual(
+    batchRun.items.map((i) => i.status),
+    ['skipped-exists', 'written', 'skipped-v3'],
+  );
+  assert.equal(batchRun.written, 1);
+  assert.equal(batchRun.skippedExists, 1);
+  assert.equal(batchRun.skippedV3, 1);
+  assert.equal(batchRun.failed, 0);
+  assert.equal(batchRun.aborted, false);
+  assert.equal(batchRun.stopped, false);
+  // Original bytes untouched (first byte still 0xAA), new card written with full 540B.
+  const aAfter = await batchAdapter.readFile(fixedFilePath('E', batchA));
+  assert.equal(aAfter.length, 540);
+  assert.equal(aAfter[0], 0xaa);
+  const bAfter = await batchAdapter.readFile(fixedFilePath('E', batchB));
+  assert.equal(bAfter.length, 540);
+  assert.equal(bAfter[0], 0x04, 'generated dump starts with NTAG215 UID byte 0x04');
+  // V3 card was skipped by option and no file was created.
+  const afterSkip = await batchAdapter.listDir(fixedDirPath('E'));
+  assert.equal(afterSkip.some((e) => e.name.toLowerCase() === `${batchV3}.bin`), false);
+
+  // V3 card is generated when skipV3 is disabled.
+  const v3Run = await runBatchFixedWrite(batchAdapter, 'E', [{ key: batchV3, name: 'Batch V3', variant: '00000001' }], {
+    keyRetail: zeroKey,
+    skipV3: false,
+  });
+  assert.equal(v3Run.items[0].status, 'written');
+  assert.equal((await batchAdapter.readFile(fixedFilePath('E', batchV3))).length, 540);
+
+  // Safe stop mid-way: completes only the in-flight card, leaves no partial file / leaked write,
+  // and a follow-up run can resume and skip already-written cards.
+  class TrackingAdapter extends DemoAdapter {
+    activeWrites = 0;
+    maxActiveWrites = 0;
+    totalWrites = 0;
+    override async writeFile(path: string, data: Uint8Array, onProgress?: (written: number, total: number) => void): Promise<void> {
+      this.activeWrites += 1;
+      this.totalWrites += 1;
+      this.maxActiveWrites = Math.max(this.maxActiveWrites, this.activeWrites);
+      try {
+        await super.writeFile(path, data, onProgress);
+      } finally {
+        this.activeWrites -= 1;
+      }
+    }
+  }
+  const track = new TrackingAdapter();
+  await track.connect();
+  const stopCards = [
+    { key: '0d0d0d0d_04040404', name: 'Stop 1' },
+    { key: '0e0e0e0e_05050505', name: 'Stop 2' },
+    { key: '0f0f0f0f_06060606', name: 'Stop 3' },
+  ];
+  let started = 0;
+  const stoppedRun = await runBatchFixedWrite(track, 'E', stopCards, {
+    keyRetail: zeroKey,
+    skipV3: false,
+    shouldStop: () => started >= 1, // stop requested after the first card started
+    onStartItem: () => {
+      started += 1;
+    },
+  });
+  assert.deepEqual(
+    stoppedRun.items.map((i) => i.status),
+    ['written', 'not-run', 'not-run'],
+  );
+  assert.equal(stoppedRun.stopped, true);
+  assert.equal(stoppedRun.aborted, false);
+  assert.equal(stoppedRun.written, 1);
+  assert.equal(stoppedRun.failed, 0);
+  assert.equal(stoppedRun.remaining, 2);
+  assert.equal(track.maxActiveWrites, 1, 'writes are strictly serialized');
+  assert.equal(track.activeWrites, 0, 'no dangling write after safe stop');
+  const stopState = await reconcileFixed(track, 'E');
+  assert.deepEqual(stopState.records.map((r) => r.key), [stopCards[0].key]);
+  // No partial second file was created; temp file untouched.
+  assert.equal((await track.listDir(fixedDirPath('E'))).some((e) => e.name.startsWith(stopCards[1].key)), false);
+  // Resume: remaining two cards are written; already-written card would be skipped by 0x16.
+  const resumeRun = await runBatchFixedWrite(track, 'E', stopCards, { keyRetail: zeroKey, skipV3: false });
+  assert.deepEqual(
+    resumeRun.items.map((i) => i.status),
+    ['skipped-exists', 'written', 'written'],
+  );
+  assert.equal((await track.readFile(fixedFilePath('E', stopCards[0].key)))[0], 0x04);
+  await track.disconnect();
+  await batchAdapter.disconnect();
+
+  console.log(
+    'BLE self-test passed: protocol encoding, drive selection, anti-overwrite, reconcile, temp isolation, 0x1A warning tolerance, batch space precheck, skip-existing, V3 option, safe-stop.',
+  );
 }
 
 main().catch((err) => {

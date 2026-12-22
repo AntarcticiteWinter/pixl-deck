@@ -1,29 +1,49 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-22",
-  "note": "PixlDeck 本地中文译名、主题归类、掉落概率池与累计刷卡解锁规则。纯前端离线数据，仅作收藏与展示玩法参考，与任天堂官方无关。",
+  "note": "PixlDeck 本地中文译名、主题归类与可核验奖励数据。中文名与机制整理自社区公开资料；未填 rate 的条目表示概率待核验，不代表官方概率。纯前端离线数据，与任天堂无关。",
+  "disclaimer": "所有数字概率仅在通过 scripts/import-botw-drops.ts 导入解包文本或经官方源逐条核对后才会填写 rate；verified=false 的条目在 UI 中标记为“社区整理/待核验”。累计里程碑为本地展柜玩法。",
+  "unlockTypes": {
+    "daily_drop": "每日随机掉落",
+    "battle_wins": "对战胜场解锁",
+    "fixed_unlock": "固定 / 兼容解锁",
+    "villager": "居民 / 角色邀请",
+    "fp_fighter": "斗士 FP / 通用奖励"
+  },
   "themes": {
     "zelda": {
       "label": "塞尔达传说",
       "tagline": "旷野之息 · 王国之泪",
-      "amiiboSeries": ["Legend Of Zelda"],
-      "gameSeries": ["The Legend of Zelda"],
+      "amiiboSeries": [
+        "Legend Of Zelda"
+      ],
+      "gameSeries": [
+        "The Legend of Zelda"
+      ],
       "dailyLimit": 1,
       "dailyNote": "《旷野之息》《王国之泪》中同一 amiibo 每日仅首次扫描生效；突破每日限制请使用「临时新卡」模式。"
     },
     "splatoon": {
       "label": "斯普拉遁",
       "tagline": "蛮颓镇 · 鱿鱼圈",
-      "amiiboSeries": ["Splatoon"],
-      "gameSeries": ["Splatoon"],
+      "amiiboSeries": [
+        "Splatoon"
+      ],
+      "gameSeries": [
+        "Splatoon"
+      ],
       "dailyLimit": 1,
       "dailyNote": "《斯普拉遁》系列会向 amiibo 回写装备与唱片进度，请使用「固定卡」模式并等待回写完成后再切卡。"
     },
     "acnh": {
       "label": "集合啦！动物森友会",
       "tagline": "无人岛 · 居民卡",
-      "amiiboSeries": ["Animal Crossing"],
-      "gameSeries": ["Animal Crossing"],
+      "amiiboSeries": [
+        "Animal Crossing"
+      ],
+      "gameSeries": [
+        "Animal Crossing"
+      ],
       "dailyLimit": 1,
       "dailyNote": "《动物森友会》中同一 amiibo 每日邀请次数有限，本地 00:00 重置计数。"
     },
@@ -38,116 +58,1425 @@
         "Super Nintendo World",
         "My Mario Wooden Blocks"
       ],
-      "gameSeries": ["Super Mario", "Mario Sports Superstars"],
+      "gameSeries": [
+        "Super Mario",
+        "Mario Sports Superstars"
+      ],
       "dailyLimit": null,
       "dailyNote": "《超级马力欧》系列多数作品无严格每日次数限制，可反复读取。"
     }
   },
   "rewards": {
     "zelda": {
+      "game": "《旷野之息》/《王国之泪》（塞尔达系列 amiibo）",
+      "unlockType": "daily_drop",
+      "condition": "《旷野之息》每日首次扫描生效；《王国之泪》解锁滑翔伞布料等",
+      "source": "Zelda Wiki · MrCheeze/botw-tools（amiibo.txt）",
+      "sourceUrl": "https://github.com/MrCheeze/botw-tools",
+      "verified": false,
       "drops": [
-        { "id": "trial_pass", "name": "试炼之证", "rarity": "common", "probability": 30 },
-        { "id": "korok_seed", "name": "克洛格的果实", "rarity": "common", "probability": 24 },
-        { "id": "ancient_part", "name": "古代零件", "rarity": "rare", "probability": 18 },
-        { "id": "star_fragment", "name": "星星碎片", "rarity": "rare", "probability": 16 },
-        { "id": "sage_blessing", "name": "贤者的祝福", "rarity": "epic", "probability": 12 }
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表：鱼、肉、水果、蘑菇、箭矢等）",
+          "rarity": "common"
+        },
+        {
+          "id": "smallhit_bonus",
+          "nameZh": "小命中追加素材（SmallHit 列表，20% 概率触发）",
+          "rarity": "common"
+        },
+        {
+          "id": "chest_bighit",
+          "nameZh": "宝箱 · BigHit 列表（武器、盾牌、箭矢等）",
+          "rarity": "rare"
+        },
+        {
+          "id": "chest_greathit",
+          "nameZh": "宝箱 · GreatHit 列表（稀有武器 / 星星碎片等）",
+          "rarity": "epic"
+        },
+        {
+          "id": "exclusive_gear",
+          "nameZh": "对应角色独家装备 / 滑翔伞布料（视卡片而定）",
+          "rarity": "epic"
+        }
       ],
       "rules": [
-        "每日首次扫描：按概率池抽取 1 份素材，并计入「今日已刷」。",
-        "连续累计刷卡 3 次起：解锁稀有素材保底（每次至少 1 份 rare 及以上）。",
-        "累计 15 次：星碎片与贤者的祝福合计概率提升 5%，并点亮大师之剑徽记。",
-        "临时新卡模式不计入固定卡累计次数，仅用于突破每日一次限制。"
+        "机制（来自 MrCheeze/botw-tools amiibo.txt 解包文本说明）：扫描时地面掉落 Normal 列表物品，并有 20% 概率额外获得 SmallHit 列表物品。",
+        "宝箱物品 20% 概率来自 GreatHit 列表、其余来自 BigHit 列表；同一 amiibo 连续 4 次都是 BigHit 时，下一次 GreatHit 概率提升至 100%。",
+        "取得滑翔伞后宝箱列表升级为 Parasail 变体；击败任一神兽后升级为 Remain 变体。",
+        "《旷野之息》中同一 amiibo 每日仅首次扫描生效；《王国之泪》中 Zelda 系列 amiibo 可解锁对应滑翔伞布料，并沿用部分前作独家装备（待逐条核验）。",
+        "精确百分比需使用 scripts/import-botw-drops.ts 导入本地 botw-tools 原文后才会显示；未导入前所有概率均标记“待核验”。",
+        "累计里程碑仅为 PixlDeck 展柜收藏玩法，不代表游戏内解锁。"
       ],
       "milestones": [
-        { "count": 1, "title": "初始旅人", "reward": "解锁基础素材池", "description": "完成第一次有效刷卡，开启海拉鲁图鉴。" },
-        { "count": 3, "title": "试炼勇者", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
-        { "count": 7, "title": "四英杰的认可", "reward": "英杰徽记", "description": "展柜点亮四英杰联动边框。" },
-        { "count": 15, "title": "驱魔之剑", "reward": "史诗概率 +5%", "description": "贤者的祝福掉落权重提升。" },
-        { "count": 30, "title": "海拉鲁传奇", "reward": "大师之剑完成态", "description": "解锁塞尔达主题终极展柜光效。" }
+        {
+          "count": 1,
+          "title": "初始旅人",
+          "reward": "解锁基础素材池",
+          "description": "完成第一次有效刷卡，开启海拉鲁图鉴。"
+        },
+        {
+          "count": 3,
+          "title": "试炼勇者",
+          "reward": "稀有保底开启",
+          "description": "每次抽取至少获得 1 份稀有素材。"
+        },
+        {
+          "count": 7,
+          "title": "四英杰的认可",
+          "reward": "英杰徽记",
+          "description": "展柜点亮四英杰联动边框。"
+        },
+        {
+          "count": 15,
+          "title": "驱魔之剑",
+          "reward": "史诗概率 +5%",
+          "description": "贤者的祝福掉落权重提升。"
+        },
+        {
+          "count": 30,
+          "title": "海拉鲁传奇",
+          "reward": "大师之剑完成态",
+          "description": "解锁塞尔达主题终极展柜光效。"
+        }
       ]
     },
     "splatoon": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
       "drops": [
-        { "id": "ink_tank", "name": "鱿鱼墨汁", "rarity": "common", "probability": 32 },
-        { "id": "super_sea_snail", "name": "超级海螺", "rarity": "common", "probability": 24 },
-        { "id": "gear_ticket", "name": "装备兑换券", "rarity": "rare", "probability": 18 },
-        { "id": "golden_record", "name": "金色唱片", "rarity": "rare", "probability": 16 },
-        { "id": "hero_gear", "name": "英雄装备蓝图", "rarity": "epic", "probability": 10 }
+        {
+          "id": "gear_set",
+          "nameZh": "对应角色联动装备（首次登记 + 每赢 10 场解锁 1 件）",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_pose",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        },
+        {
+          "id": "inked_progress",
+          "nameZh": "装备与相册进度回写（固定卡模式）",
+          "rarity": "rare"
+        }
       ],
       "rules": [
-        "固定卡模式下每次有效刷卡：抽取 1 份素材，并记录装备/唱片回写进度。",
-        "累计 3 次：解锁「蛮颓镇」稀有素材保底。",
-        "累计 10 次：英雄装备蓝图概率提升 4%。",
-        "切换卡片前请等待 Switch 完成写入且 Pixl.js 回写落盘，避免丢失对战记录。"
+        "机制（社区整理，待逐条核验）：在《斯普拉遁 3》中扫描并首次登记 amiibo 后，通过联机对战胜利累计场次解锁对应角色的联动装备；每赢 10 场解锁 1 件。",
+        "若主机存在《斯普拉遁 2》存档，登记后可直接获得全部联动装备（社区资料表述，待核验）。",
+        "《斯普拉遁 3》会向 amiibo 回写装备与相册进度，请使用「固定卡」模式，切卡前等待 Switch 写入完成及 Pixl.js 回写落盘。",
+        "本条目不把“胜场”折算为刷卡次数：本地累计次数仅记录你的实际扫描/使用次数。",
+        "累计里程碑仅为 PixlDeck 展柜收藏玩法，不代表游戏内解锁。"
       ],
       "milestones": [
-        { "count": 1, "title": "初来乍到", "reward": "基础墨汁池", "description": "完成第一次有效刷卡。" },
-        { "count": 3, "title": "鱿鱼新星", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
-        { "count": 6, "title": "蛮颓搭档", "reward": "偶像徽记", "description": "展柜点亮莎莎 / 曼曼 / 鬼福联动边框。" },
-        { "count": 10, "title": "英雄模式通关", "reward": "史诗概率 +4%", "description": "英雄装备蓝图掉落权重提升。" },
-        { "count": 20, "title": "真格传说", "reward": "限定展柜光效", "description": "解锁斯普拉遁主题终极霓虹光效。" }
+        {
+          "count": 1,
+          "title": "初来乍到",
+          "reward": "基础墨汁池",
+          "description": "完成第一次有效刷卡。"
+        },
+        {
+          "count": 3,
+          "title": "鱿鱼新星",
+          "reward": "稀有保底开启",
+          "description": "每次抽取至少获得 1 份稀有素材。"
+        },
+        {
+          "count": 6,
+          "title": "蛮颓搭档",
+          "reward": "偶像徽记",
+          "description": "展柜点亮莎莎 / 曼曼 / 鬼福联动边框。"
+        },
+        {
+          "count": 10,
+          "title": "英雄模式通关",
+          "reward": "史诗概率 +4%",
+          "description": "英雄装备蓝图掉落权重提升。"
+        },
+        {
+          "count": 20,
+          "title": "真格传说",
+          "reward": "限定展柜光效",
+          "description": "解锁斯普拉遁主题终极霓虹光效。"
+        }
       ]
     },
     "acnh": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请村民 / 特别角色；部分角色需在摄影棚、咖啡馆等联动场景触发",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
       "drops": [
-        { "id": "bell_bag", "name": "铃钱袋", "rarity": "common", "probability": 34 },
-        { "id": "nook_miles", "name": "里数兑换券", "rarity": "common", "probability": 22 },
-        { "id": "message_bottle", "name": "漂流瓶", "rarity": "rare", "probability": 18 },
-        { "id": "star_fragment", "name": "星星碎片", "rarity": "rare", "probability": 16 },
-        { "id": "golden_tool", "name": "金色工具配方", "rarity": "epic", "probability": 10 }
+        {
+          "id": "campsite_invite",
+          "nameZh": "露营地 / 服务处邀请对应居民或特别角色",
+          "rarity": "common"
+        },
+        {
+          "id": "poster_unlock",
+          "nameZh": "特别角色海报（联动 / 摄影棚等，待核验）",
+          "rarity": "rare"
+        },
+        {
+          "id": "collab_furniture",
+          "nameZh": "联动家具与服饰（仅三丽鸥等联动卡）",
+          "rarity": "epic"
+        }
       ],
       "rules": [
-        "每日首次扫描：抽取 1 份岛屿素材，并计入「今日已刷」。",
-        "累计 3 次：解锁稀有素材保底，漂流瓶与星星碎片更常见。",
-        "累计 12 次：金色工具配方概率提升 4%。",
-        "居民卡与服装卡共用累计次数，中文译名以本地数据为准。"
+        "机制（社区整理，待逐条核验）：村民卡 / 角色卡可在服务处 Nook 终端或露营地邀请对应居民 / 特别角色；特别角色（如傅达、傅珂、麻儿、健兆、莉咏、薛革等）可通过摄影棚 / 咖啡馆等联动获取海报或装饰。",
+        "三丽鸥联动卡可解锁联动家具与服饰（本表未内置三丽鸥联动卡，可在「自定义卡」中手动追加）。",
+        "《动物森友会》中同一 amiibo 每日邀请次数有限，本地 00:00 重置计数；联动奖励以游戏版本为准。",
+        "累计里程碑仅为 PixlDeck 展柜收藏玩法，不代表游戏内解锁。"
       ],
       "milestones": [
-        { "count": 1, "title": "欢迎来到无人岛", "reward": "基础素材池", "description": "完成第一次有效刷卡。" },
-        { "count": 3, "title": "岛民代表", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
-        { "count": 6, "title": "三星岛屿", "reward": "狸克徽记", "description": "展柜点亮狸克商店联动边框。" },
-        { "count": 12, "title": "金牌岛屿设计师", "reward": "史诗概率 +4%", "description": "金色工具配方掉落权重提升。" },
-        { "count": 24, "title": "无人岛传说", "reward": "限定展柜光效", "description": "解锁动物森友会主题终极暖光效。" }
+        {
+          "count": 1,
+          "title": "欢迎来到无人岛",
+          "reward": "基础素材池",
+          "description": "完成第一次有效刷卡。"
+        },
+        {
+          "count": 3,
+          "title": "岛民代表",
+          "reward": "稀有保底开启",
+          "description": "每次抽取至少获得 1 份稀有素材。"
+        },
+        {
+          "count": 6,
+          "title": "三星岛屿",
+          "reward": "狸克徽记",
+          "description": "展柜点亮狸克商店联动边框。"
+        },
+        {
+          "count": 12,
+          "title": "金牌岛屿设计师",
+          "reward": "史诗概率 +4%",
+          "description": "金色工具配方掉落权重提升。"
+        },
+        {
+          "count": 24,
+          "title": "无人岛传说",
+          "reward": "限定展柜光效",
+          "description": "解锁动物森友会主题终极暖光效。"
+        }
       ]
     },
     "mario": {
+      "game": "《超级马力欧》系列作品",
+      "unlockType": "fixed_unlock",
+      "condition": "多数作品无统一独占掉落，具体以游戏版本为准",
+      "source": "社区整理（待核验）",
+      "verified": false,
       "drops": [
-        { "id": "coin", "name": "金币", "rarity": "common", "probability": 36 },
-        { "id": "super_mushroom", "name": "超级蘑菇", "rarity": "common", "probability": 24 },
-        { "id": "fire_flower", "name": "火焰花", "rarity": "rare", "probability": 18 },
-        { "id": "super_star", "name": "无敌星", "rarity": "rare", "probability": 14 },
-        { "id": "power_moon", "name": "力量月亮", "rarity": "epic", "probability": 8 }
+        {
+          "id": "generic_compat",
+          "nameZh": "兼容读取 / 通用纪念奖励",
+          "rarity": "common"
+        },
+        {
+          "id": "mario_theme_reward",
+          "nameZh": "马力欧主题纪念徽章与贴纸（本地展示）",
+          "rarity": "rare"
+        },
+        {
+          "id": "mario_theme_epic",
+          "nameZh": "系列限定纪念徽章（本地展示）",
+          "rarity": "epic"
+        }
       ],
       "rules": [
-        "每次有效刷卡：按概率池抽取 1 份素材，无每日次数上限。",
-        "累计 3 次：解锁稀有素材保底，火焰花与无敌星更常见。",
-        "累计 10 次：力量月亮概率提升 4%。",
-        "婚礼系列与猫咪系列共享累计次数。"
+        "多数《超级马力欧》系列作品仅提供通用奖励或兼容读取，无统一独占掉落表；具体奖励随作品与版本变化（待核验）。",
+        "本主题仅列出社区整理的奖励类别，不提供任何未经解包或官方来源核对的百分比。",
+        "累计里程碑仅为 PixlDeck 展柜收藏玩法，不代表游戏内解锁。"
       ],
       "milestones": [
-        { "count": 1, "title": "蘑菇王国新兵", "reward": "基础素材池", "description": "完成第一次有效刷卡。" },
-        { "count": 3, "title": "水管工", "reward": "稀有保底开启", "description": "每次抽取至少获得 1 份稀有素材。" },
-        { "count": 5, "title": "耀西伙伴", "reward": "耀西徽记", "description": "展柜点亮耀西联动边框。" },
-        { "count": 10, "title": "库巴克星", "reward": "史诗概率 +4%", "description": "力量月亮掉落权重提升。" },
-        { "count": 20, "title": "超级马力欧", "reward": "限定展柜光效", "description": "解锁马力欧主题终极红蓝光效。" }
+        {
+          "count": 1,
+          "title": "蘑菇王国新兵",
+          "reward": "基础素材池",
+          "description": "完成第一次有效刷卡。"
+        },
+        {
+          "count": 3,
+          "title": "水管工",
+          "reward": "稀有保底开启",
+          "description": "每次抽取至少获得 1 份稀有素材。"
+        },
+        {
+          "count": 5,
+          "title": "耀西伙伴",
+          "reward": "耀西徽记",
+          "description": "展柜点亮耀西联动边框。"
+        },
+        {
+          "count": 10,
+          "title": "库巴克星",
+          "reward": "史诗概率 +4%",
+          "description": "力量月亮掉落权重提升。"
+        },
+        {
+          "count": 20,
+          "title": "超级马力欧",
+          "reward": "限定展柜光效",
+          "description": "解锁马力欧主题终极红蓝光效。"
+        }
+      ]
+    }
+  },
+  "cardRewards": {
+    "01000000_00040002": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "大乱斗版林克（黄昏公主造型）每日首次扫描：可召唤伊波娜",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "epona",
+          "nameZh": "伊波娜（Epona，限定坐骑）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "chest_pool",
+          "nameZh": "宝箱武器 / 箭矢列表",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_黄昏公主林克",
+          "nameZh": "黄昏公主林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01010000_000e0002": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "大乱斗版塞尔达（黄昏公主造型）每日首次扫描：可获取暮光之弓",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "twilight_bow",
+          "nameZh": "暮光之弓（Twilight Bow）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_黄昏公主塞尔达",
+          "nameZh": "黄昏公主塞尔达主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01010100_00170002": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "大乱斗版希克每日首次扫描：可获取希克面具",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "sheiks_mask",
+          "nameZh": "希克面具（Sheik's Mask）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_希克",
+          "nameZh": "希克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_034d0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "黄昏公主版林克每日首次扫描：召唤狼林克伙伴（血量与 Cave of Shadows 存档相关）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "wolf_link",
+          "nameZh": "狼林克伙伴（Twilight Princess Link）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_狼林克",
+          "nameZh": "狼林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01030000_024f0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "米多娜与狼林克每日首次扫描：召唤狼林克伙伴",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "wolf_link",
+          "nameZh": "狼林克伙伴（血量与 Cave of Shadows 存档相关）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_米多娜与狼林克",
+          "nameZh": "米多娜与狼林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_034b0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "时之笛版林克每日首次扫描：宝箱可开出时之勇者套装部件",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "hero_of_time_set",
+          "nameZh": "时之勇者套装（帽子 / 上衣 / 裤子）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_时之笛林克",
+          "nameZh": "时之笛林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_034c0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "姆吉拉的假面版林克每日首次扫描：宝箱可开出鬼神套装部件",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "fierce_deity_set",
+          "nameZh": "鬼神套装（面具 / 铠甲 / 靴子）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_姆吉拉的假面林克",
+          "nameZh": "姆吉拉的假面林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_034e0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "御天之剑版林克每日首次扫描：宝箱可开出天空之勇者套装部件",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "hero_of_sky_set",
+          "nameZh": "天空之勇者套装（帽子 / 上衣 / 裤子）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_御天之剑林克",
+          "nameZh": "御天之剑林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000100_03500902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "风之杖版卡通林克每日首次扫描：宝箱可开出风之勇者套装部件",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "hero_of_wind_set",
+          "nameZh": "风之勇者套装（帽子 / 上衣 / 裤子）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_风之杖林克",
+          "nameZh": "风之杖林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_034f0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "8-Bit 林克每日首次扫描：宝箱可开出复古 Hero 套装部件（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "hero_set",
+          "nameZh": "复古 Hero 套装（待核验具体部件）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_8-Bit 林克",
+          "nameZh": "8-Bit 林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01010000_03520902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "风之杖版卡通塞尔达每日首次扫描：宝箱可开出限定盾牌 / 素材（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "wind_zelda_reward",
+          "nameZh": "风之杖塞尔达限定奖励（待核验）",
+          "rarity": "epic"
+        },
+        {
+          "id": "ground_normal",
+          "nameZh": "地面素材（Normal 列表）",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_风之杖塞尔达",
+          "nameZh": "风之杖塞尔达主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01050000_03580902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "达尔克尔每日首次扫描：宝箱可开出火之神兽头盔",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "vah_rudania_helm",
+          "nameZh": "瓦·鲁达尼亚的神兽头盔（Vah Rudania Divine Helm）",
+          "rarity": "epic"
+        },
+        {
+          "id": "mining_weapons",
+          "nameZh": "鼓隆族武器与矿石素材",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_达尔克尔",
+          "nameZh": "达尔克尔主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01070000_035a0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "米法每日首次扫描：宝箱可开水之神兽头盔",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "vah_ruta_helm",
+          "nameZh": "瓦·露塔的神兽头盔（Vah Ruta Divine Helm）",
+          "rarity": "epic"
+        },
+        {
+          "id": "zora_weapons",
+          "nameZh": "卓拉族武器与水产素材",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_米法",
+          "nameZh": "米法主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01080000_035b0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "力巴尔每日首次扫描：宝箱可开风之神兽头盔",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "vah_medoh_helm",
+          "nameZh": "瓦·梅德的神兽头盔（Vah Medoh Divine Helm）",
+          "rarity": "epic"
+        },
+        {
+          "id": "rito_weapons",
+          "nameZh": "利特族武器与素材",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_力巴尔",
+          "nameZh": "力巴尔主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01060000_03590902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "乌尔波扎每日首次扫描：宝箱可开雷之神兽头盔",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "vah_naboris_helm",
+          "nameZh": "瓦·娜波力斯的神兽头盔（Vah Naboris Divine Helm）",
+          "rarity": "epic"
+        },
+        {
+          "id": "gerudo_weapons",
+          "nameZh": "格鲁德族武器与素材",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_乌尔波扎",
+          "nameZh": "乌尔波扎主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_03530902": {
+      "game": "《旷野之息》/《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "弓箭手林克每日首次扫描：弓与箭矢 / 食材池，无独占护甲（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "archer_pool",
+          "nameZh": "弓、箭矢、鱼类与肉类素材池",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_弓箭手林克",
+          "nameZh": "弓箭手林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_03540902": {
+      "game": "《旷野之息》/《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "骑手林克每日首次扫描：剑盾与食材池，无独占护甲（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "rider_pool",
+          "nameZh": "剑盾、蘑菇与肉类素材池",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_骑手林克",
+          "nameZh": "骑手林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01010000_03560902": {
+      "game": "《旷野之息》/《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "旷野之息版塞尔达每日首次扫描：植物与花朵素材池，无独占护甲（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "zelda_botw_pool",
+          "nameZh": "植物、花朵与食材素材池",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_旷野之息塞尔达",
+          "nameZh": "旷野之息塞尔达主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01000000_04180902": {
+      "game": "《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "王国之泪版林克：专属滑翔伞布料与素材 / 装备池（待实机核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "fabric_王国之泪林克",
+          "nameZh": "王国之泪林克主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        },
+        {
+          "id": "totk_link_pool",
+          "nameZh": "素材与武器池（待核验）",
+          "rarity": "common"
+        }
+      ]
+    },
+    "01010000_04190902": {
+      "game": "《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "王国之泪版塞尔达：专属滑翔伞布料与素材池（待实机核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "fabric_王国之泪塞尔达",
+          "nameZh": "王国之泪塞尔达主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        },
+        {
+          "id": "totk_zelda_pool",
+          "nameZh": "素材与植物池（待核验）",
+          "rarity": "common"
+        }
+      ]
+    },
+    "01020100_041a0902": {
+      "game": "《王国之泪》",
+      "unlockType": "daily_drop",
+      "condition": "王国之泪版加侬多夫：专属滑翔伞布料与怪物素材池（待实机核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "fabric_王国之泪加侬多夫",
+          "nameZh": "王国之泪加侬多夫主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        },
+        {
+          "id": "totk_ganondorf_pool",
+          "nameZh": "怪物素材与武器池（待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01020100_001b0002": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "大乱斗版加侬多夫每日首次扫描：怪物素材 / 武器池，无独占护甲（待核验）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "ganondorf_pool",
+          "nameZh": "怪物素材与武器池",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_加侬多夫",
+          "nameZh": "加侬多夫主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01400000_03550902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "守护者每日首次扫描：古代零件、古代武器与盾牌（无独占护甲）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "guardian_pool",
+          "nameZh": "古代零件、古代武器与盾牌",
+          "rarity": "rare"
+        },
+        {
+          "id": "fabric_守护者",
+          "nameZh": "守护者主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01410000_035c0902": {
+      "game": "《旷野之息》",
+      "unlockType": "daily_drop",
+      "condition": "波克布林每日首次扫描：怪物素材与波克武器（无独占护甲）",
+      "source": "Zelda Wiki（待核验）",
+      "verified": false,
+      "drops": [
+        {
+          "id": "bokoblin_pool",
+          "nameZh": "怪物素材与波克武器",
+          "rarity": "common"
+        },
+        {
+          "id": "fabric_波克布林",
+          "nameZh": "波克布林主题滑翔伞布料（《王国之泪》）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "08000100_003e0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（鱿鱼女孩（Splatoon 1），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "鱿鱼女孩联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08000200_003f0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（鱿鱼男孩（Splatoon 1），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "鱿鱼男孩联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08000300_00400402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（鱿鱼形态（Splatoon 1），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "鱿鱼形态联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08010000_025d0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（亚莉（Callie），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "亚莉联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08020000_025e0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（萤（Marie），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "萤联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08030000_03760402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（姬（Pearl），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "姬联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08040000_03770402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（饭田（Marina），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "饭田联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08070000_04330402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（莎莎（Shiver），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "莎莎联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08080000_04340402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（曼曼（Frye），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "曼曼联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08090000_04350402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（鬼福（Big Man），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "鬼福联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08050100_038e0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（章鱼女孩（Octoling Girl），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "章鱼女孩联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08050200_038f0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（章鱼男孩（Octoling Boy），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "章鱼男孩联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08050300_03900402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（章鱼形态（Octoling Octopus），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "章鱼形态联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08060100_041c0402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（小鲑鱼（Smallfry），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "小鲑鱼联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "08000100_04150402": {
+      "game": "《斯普拉遁 3》",
+      "unlockType": "battle_wins",
+      "condition": "首次登记 + 每赢 10 场解锁 1 件；有 2 代存档直接全给（鱿鱼（黄色），待核验）",
+      "source": "Inkipedia（社区整理，待核验）",
+      "sourceUrl": "https://splatoonwiki.org/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "gear_battle_wins",
+          "nameZh": "黄色鱿鱼联动装备",
+          "rarity": "epic"
+        },
+        {
+          "id": "photo_decor",
+          "nameZh": "相册 / 拍照姿势与徽章装饰",
+          "rarity": "common"
+        }
+      ]
+    },
+    "01810001_00440502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 西施惠（Isabelle） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "西施惠（Isabelle） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "西施惠（Isabelle） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01830000_02420502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 狸克（Tom Nook） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "狸克（Tom Nook） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "狸克（Tom Nook） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01820001_00a80502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 K.K. 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "K.K. 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "K.K. 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01880000_02410502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 麻儿（Mabel） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "麻儿（Mabel） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "麻儿（Mabel） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01930000_02480502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 傅珂（Celeste） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "傅珂（Celeste） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "傅珂（Celeste） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01920000_02470502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 傅达（Blathers） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "傅达（Blathers） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "傅达（Blathers） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01840000_024d0502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 豆狸与粒狸（Timmy & Tommy） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "豆狸与粒狸（Timmy & Tommy） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "豆狸与粒狸（Timmy & Tommy） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "018b0000_02460502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 健兆（Cyrus） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "健兆（Cyrus） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "健兆（Cyrus） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "018a0000_02450502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 莉咏（Reese） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "莉咏（Reese） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "莉咏（Reese） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "01940000_024a0502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 薛革（Kicks） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "薛革（Kicks） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "薛革（Kicks） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "018e0000_02490502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 Mr. Resetti 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "Mr. Resetti 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "Mr. Resetti 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "0a040001_03b50502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 曹卖（Daisy Mae） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "曹卖（Daisy Mae） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "曹卖（Daisy Mae） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
+      ]
+    },
+    "0a030001_03b40502": {
+      "game": "《集合啦！动物森友会》",
+      "unlockType": "villager",
+      "condition": "邀请 龙克斯（Flick） 到露营地 / 服务处；特别角色可在摄影棚、咖啡馆等联动场景解锁海报（待核验）",
+      "source": "Nookipedia（社区整理，待核验）",
+      "sourceUrl": "https://nookipedia.com/",
+      "verified": false,
+      "drops": [
+        {
+          "id": "campsite_invite",
+          "nameZh": "龙克斯（Flick） 露营地 / 服务处邀请",
+          "rarity": "common"
+        },
+        {
+          "id": "npc_poster",
+          "nameZh": "龙克斯（Flick） 海报（特别角色，待核验）",
+          "rarity": "rare"
+        }
       ]
     }
   },
   "genericRewards": {
+    "game": "通用 amiibo",
+    "unlockType": "fp_fighter",
+    "condition": "不同游戏对 amiibo 的读取方式不同：如《任天堂明星大乱斗 特别版》用作斗士 / 命魂 FP，部分游戏仅读取为兼容奖励。",
+    "source": "社区整理（待核验）",
+    "verified": false,
     "drops": [
-      { "id": "common_token", "name": "纪念徽章", "rarity": "common", "probability": 45 },
-      { "id": "rare_token", "name": "稀有徽章", "rarity": "rare", "probability": 35 },
-      { "id": "epic_token", "name": "传说徽章", "rarity": "epic", "probability": 20 }
+      {
+        "id": "common_token",
+        "nameZh": "纪念徽章",
+        "rarity": "common"
+      },
+      {
+        "id": "rare_token",
+        "nameZh": "稀有徽章",
+        "rarity": "rare"
+      },
+      {
+        "id": "epic_token",
+        "nameZh": "传说徽章",
+        "rarity": "epic"
+      }
     ],
     "rules": [
-      "用于未归入四大主题的其他系列 amiibo。",
-      "每次有效刷卡计入累计次数。",
-      "可在展柜中手动 +1 / -1 校准累计次数。"
+      "用于未归入四大主题的其他系列 amiibo（内容为本地展示用徽章池，不代表具体游戏奖励）。",
+      "《任天堂明星大乱斗 特别版》可将 amiibo 训练为斗士 FP（Amiibo Fighter / Figure Player）。",
+      "每次有效刷卡计入本地累计次数，可在展柜中手动 +1 / -1 校准。",
+      "累计里程碑仅为 PixlDeck 展柜收藏玩法，不代表游戏内解锁。"
     ],
     "milestones": [
-      { "count": 1, "title": "初次相遇", "reward": "基础徽章池", "description": "完成第一次有效刷卡。" },
-      { "count": 5, "title": "收藏新星", "reward": "稀有徽章概率提升", "description": "继续收集更多系列。" },
-      { "count": 15, "title": "图鉴达人", "reward": "传说徽章概率提升", "description": "累计 15 次有效刷卡。" }
+      {
+        "count": 1,
+        "title": "初次相遇",
+        "reward": "基础徽章池",
+        "description": "完成第一次有效刷卡。"
+      },
+      {
+        "count": 5,
+        "title": "收藏新星",
+        "reward": "稀有徽章概率提升",
+        "description": "继续收集更多系列。"
+      },
+      {
+        "count": 15,
+        "title": "图鉴达人",
+        "reward": "传说徽章概率提升",
+        "description": "累计 15 次有效刷卡。"
+      }
     ]
   },
   "zhSeries": {

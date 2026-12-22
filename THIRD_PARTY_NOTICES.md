@@ -54,3 +54,52 @@ returned by that API and remains the property of its respective rights holders.
 - idb — ISC
 - JSZip — MIT or GPL-3.0 (used under MIT)
 - lucide-vue-next — ISC
+
+## maboii.js
+
+The pure-browser NTAG215 signing/encryption implementation in
+`src/services/amiibo/keyGenerator.ts` is a WebCrypto adaptation of the algorithm and data layout
+used by maboii.js (itself a port of socram8888/amiitool):
+
+- Repository: https://github.com/Entrivax/maboii.js
+- License: MIT
+- Copyright (c) 2015-2017 Marcos Del Sol Vives
+- Copyright (c) 2016 javiMaD
+- Copyright (c) 2016 Michael Armbruster
+- Copyright (c) 2019 Entrivax (<entrivax@gmail.com>)
+
+```
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## amiitool / pixl.js amiitool component
+
+Plaintext layout for generated NTAG215 cards and HMAC/AES-CTR packet layout were verified against
+the MIT-licensed amiitool component bundled with pixl.js
+(https://github.com/socram8888/amiitool, https://github.com/solosky/pixl.js):
+
+- Copyright (c) 2020-2021 nitz — chris marc dailey (https://cmd.wtf)
+- Copyright (c) 2015-2017 Marcos Del Sol Vives
+- Copyright (c) 2016 javiMaD
+- SPDX-License-Identifier: MIT
+
+## Security note
+
+No `key_retail.bin`, no retail keys, and no `.bin` card dumps are included, hosted, linked, or
+committed in this repository. Self-tests use only all-zero or synthetic fake keys generated in the
+test script itself.

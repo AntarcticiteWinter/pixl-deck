@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { ChevronDown, SearchX } from 'lucide-vue-next';
+import { ChevronDown, ListChecks, SearchX, Sparkles } from 'lucide-vue-next';
 import TopBar from './components/TopBar.vue';
 import CatalogFilters from './components/CatalogFilters.vue';
 import AmiiboCard from './components/AmiiboCard.vue';
@@ -9,16 +9,28 @@ import BindModal from './components/BindModal.vue';
 import SettingsModal from './components/SettingsModal.vue';
 import BackupModal from './components/BackupModal.vue';
 import GuidanceModal from './components/GuidanceModal.vue';
+import CustomCardModal from './components/CustomCardModal.vue';
+import ClaimModal, { type ClaimOutcome } from './components/ClaimModal.vue';
+import BatchWriteModal from './components/BatchWriteModal.vue';
 import Toasts from './components/Toasts.vue';
 import type { Amiibo, DeviceMode } from './types';
 import type { TempWriteResult, UploadFixedResult } from './services/ble/library';
+import type { BatchRunResult } from './services/ble/batch';
 import { catalogState, initCatalog, refreshCatalog, sourceLabel } from './stores/catalog';
 import { settings } from './stores/settings';
 import { getZhName, getZhSeries } from './services/rewards';
 import { incrementCount, loadProgressStore, progressState, toggleFavorite } from './stores/progress';
-import { checkFixedFile, connectDemo, deviceState, fixedPathHint } from './stores/device';
+import {
+  checkFixedFile,
+  connectDemo,
+  deviceState,
+  fixedPathHint,
+  generateFixedFromKey,
+  generateTempFromKey,
+} from './stores/device';
 import { restoreKeyRetail } from './stores/keyRetail';
 import { pushToast } from './stores/toasts';
+import { getCryptoSupport } from './services/amiibo/keyGenerator';
 
 /* ------------------------------ catalog state ----------------------------- */
 
@@ -34,6 +46,113 @@ const selectedKey = ref<string | null>(null);
 const mobileDetailOpen = ref(false);
 const settingsOpen = ref(false);
 const backupOpen = ref(false);
+const customModalOpen = ref(false);
+const claimModalOpen = ref(false);
+
+/* ------------------------------ batch selection --------------------------- */
+const batchMode = ref(false);
+const batchModalOpen = ref(false);
+const selectedBatchKeys = ref<Set<string>>(new Set());
+const QUICK_SERIES_ORDER = ['Legend Of Zelda', 'Splatoon', 'Animal Crossing', 'Super Smash Bros.', 'Super Mario Bros.', 'Super Mario'];
+
+const batchCards = computed(() => items.value.filter((item) => selectedBatchKeys.value.has(item.key)));
+const unownedFiltered = computed(() => filtered.value.filter((a) => !progressState.bindings[a.key]));
+const unownedFilteredCount = computed(() => unownedFiltered.value.length);
+const quickSeries = computed(() => {
+  const counts = new Map<string, number>();
+  for (const a of items.value) {
+    if (progressState.bindings[a.key]) continue;
+    counts.set(a.amiiboSeries, (counts.get(a.amiiboSeries) ?? 0) + 1);
+  }
+  const out: Array<{ value: string; label: string; count: number }> = [];
+  for (const value of QUICK_SERIES_ORDER) {
+    if (counts.has(value)) out.push({ value, label: getZhSeries(value), count: counts.get(value) ?? 0 });
+  }
+  return out;
+});
+
+function isChecked(key: string): boolean {
+  return selectedBatchKeys.value.has(key);
+}
+
+function toggleBatchMode(): void {
+  batchMode.value = !batchMode.value;
+  if (!batchMode.value) {
+    selectedBatchKeys.value = new Set();
+    batchModalOpen.value = false;
+  }
+}
+
+function toggleCheck(amiibo: Amiibo): void {
+  if (progressState.bindings[amiibo.key]) return;
+  const next = new Set(selectedBatchKeys.value);
+  if (next.has(amiibo.key)) next.delete(amiibo.key);
+  else next.add(amiibo.key);
+  selectedBatchKeys.value = next;
+}
+
+function selectUnownedInFilter(): void {
+  const next = new Set(selectedBatchKeys.value);
+  for (const a of unownedFiltered.value) next.add(a.key);
+  selectedBatchKeys.value = next;
+  if (unownedFiltered.value.length === 0) {
+    pushToast('info', '当前筛选下没有未拥有的卡片', '试试放宽筛选条件，或将绑定状态切换为「未拥有 / 未绑定」。');
+  }
+}
+
+function selectUnownedBySeries(series: string): void {
+  const next = new Set(selectedBatchKeys.value);
+  let added = 0;
+  for (const a of items.value) {
+    if (a.amiiboSeries !== series || progressState.bindings[a.key]) continue;
+    if (!next.has(a.key)) {
+      next.add(a.key);
+      added += 1;
+    }
+  }
+  selectedBatchKeys.value = next;
+  if (added === 0) {
+    pushToast('info', '该系列没有更多未拥有卡片', `${getZhSeries(series)} 系列的未拥有卡片已全部勾选。`);
+  }
+}
+
+function clearSelection(): void {
+  selectedBatchKeys.value = new Set();
+}
+
+function openBatchModal(): void {
+  if (batchCards.value.length === 0) {
+    pushToast('warning', '尚未选择卡片', '请先勾选至少一张未拥有的卡片，或使用「一键写入未拥有」。');
+    return;
+  }
+  batchModalOpen.value = true;
+}
+
+function onWriteUnowned(): void {
+  batchMode.value = true;
+  selectedBatchKeys.value = new Set(unownedFiltered.value.map((a) => a.key));
+  if (unownedFiltered.value.length === 0) {
+    pushToast('info', '当前筛选下没有未拥有的卡片', '已开启批量选择，请调整筛选或按系列勾选。');
+    return;
+  }
+  batchModalOpen.value = true;
+}
+
+function onBatchDone(_result: BatchRunResult): void {
+  // Newly bound keys are pruned from the selection by the bindings watcher below;
+  // the modal keeps its own snapshot for "retry failed" / "resume remaining".
+}
+
+// Prune cards that became bound (after batch / single bind / reconcile) from the selection.
+watch(
+  () => Object.keys(progressState.bindings),
+  (keys) => {
+    if (selectedBatchKeys.value.size === 0) return;
+    const bound = new Set(keys);
+    const next = new Set([...selectedBatchKeys.value].filter((key) => !bound.has(key)));
+    if (next.size !== selectedBatchKeys.value.size) selectedBatchKeys.value = next;
+  },
+);
 
 const selected = computed(() => items.value.find((item) => item.key === selectedKey.value) ?? null);
 
@@ -81,6 +200,7 @@ const filtered = computed(() => {
     if (status === 'bound' && !bound) return false;
     if (status === 'unbound' && bound) return false;
     if (status === 'favorite' && !favorite) return false;
+    if (status === 'custom' && a.source !== 'custom') return false;
     if (q) {
       const haystack = `${a.name}\n${getZhName(a)}\n${a.key}\n${a.head}\n${a.tail}\n${a.amiiboSeries}\n${getZhSeries(a.amiiboSeries)}\n${a.character}`.toLowerCase();
       if (!haystack.includes(q)) return false;
@@ -137,6 +257,7 @@ const bindModal = reactive({
   open: false,
   card: null as Amiibo | null,
   mode: 'fixed' as DeviceMode,
+  initialFile: null as File | null,
 });
 
 const guidance = reactive({
@@ -163,11 +284,17 @@ function ensureConnected(): boolean {
   return false;
 }
 
-function openBind(card: Amiibo, mode: DeviceMode): void {
+function openBind(card: Amiibo, mode: DeviceMode, initialFile: File | null = null): void {
   if (!ensureConnected()) return;
   bindModal.card = card;
   bindModal.mode = mode;
+  bindModal.initialFile = initialFile;
   bindModal.open = true;
+}
+
+function closeBindModal(): void {
+  bindModal.open = false;
+  bindModal.initialFile = null;
 }
 
 function actualFixedPath(key: string, entryName?: string): string {
@@ -242,23 +369,101 @@ async function onUseFixed(card: Amiibo): Promise<void> {
 }
 
 function onBound(_result: UploadFixedResult): void {
-  bindModal.open = false;
+  closeBindModal();
 }
 
 function onTempWritten(payload: { card: Amiibo; result: TempWriteResult }): void {
-  bindModal.open = false;
+  closeBindModal();
   showTempGuidance(payload.card, payload.result);
 }
 
 function onUseExistingFromBind(payload: { card: Amiibo; path: string; size?: number }): void {
-  bindModal.open = false;
+  closeBindModal();
   showFixedExistsGuidance(payload.card, payload.path, payload.size);
+}
+
+/* --------------------------- local key generation ------------------------- */
+
+async function onGenerateFixed(card: Amiibo): Promise<void> {
+  if (!ensureConnected()) return;
+  const outcome = await generateFixedFromKey(card);
+  if (outcome.ok) return; // success toast (UID/BCC/path) already emitted by store
+  if (outcome.reason === 'exists') {
+    const presence = deviceState.fixedPresence[card.key];
+    const size = presence?.size ?? progressState.bindings[card.key]?.size;
+    showFixedExistsGuidance(card, actualFixedPath(card.key, presence?.name), size);
+  }
+}
+
+async function onGenerateTemp(card: Amiibo): Promise<void> {
+  if (!ensureConnected()) return;
+  const outcome = await generateTempFromKey(card);
+  if (outcome.ok) showTempGuidance(card, outcome.result);
+}
+
+/* ------------------------------ custom cards ------------------------------ */
+
+function onCustomPreview(card: Amiibo): void {
+  selectedKey.value = card.key;
+}
+
+function onCustomSaved(card: Amiibo): void {
+  selectedKey.value = card.key;
+}
+
+function onCustomJump(card: Amiibo): void {
+  selectedKey.value = card.key;
+  customModalOpen.value = false;
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 1279px)').matches) {
+    mobileDetailOpen.value = true;
+  }
+}
+
+function onCustomBindExisting(payload: { card: Amiibo; file: File }): void {
+  const { card, file } = payload;
+  customModalOpen.value = false;
+  selectedKey.value = card.key;
+  if (!ensureConnected()) return;
+  if (progressState.bindings[card.key]) {
+    void onUseFixed(card);
+    return;
+  }
+  bindModal.card = card;
+  bindModal.mode = 'fixed';
+  bindModal.initialFile = file;
+  bindModal.open = true;
+}
+
+/* -------------------------------- claiming -------------------------------- */
+
+function openClaimModal(): void {
+  if (!ensureConnected()) return;
+  claimModalOpen.value = true;
+}
+
+function onBindOpenClaim(): void {
+  closeBindModal();
+  claimModalOpen.value = true;
+}
+
+function onClaimDone(payload: { card: Amiibo; outcome: ClaimOutcome; path?: string }): void {
+  claimModalOpen.value = false;
+  const card = payload.card;
+  selectedKey.value = card.key;
+  const presence = deviceState.fixedPresence[card.key];
+  const size = presence?.size ?? progressState.bindings[card.key]?.size;
+  const path = payload.path ?? actualFixedPath(card.key, presence?.name);
+  showFixedExistsGuidance(card, path, size);
 }
 
 /* --------------------------------- mount ---------------------------------- */
 
 onMounted(() => {
   void initCatalog();
+  const cryptoSupport = getCryptoSupport();
+  if (!cryptoSupport.ok) {
+    pushToast('warning', '当前为非安全上下文', cryptoSupport.reason, 10000);
+  }
   void (async () => {
     await loadProgressStore();
     await restoreKeyRetail();
@@ -274,9 +479,13 @@ onMounted(() => {
     <div class="stage-backdrop" aria-hidden="true" />
 
     <div class="relative z-10">
-      <TopBar @open-settings="settingsOpen = true" @open-backup="backupOpen = true" />
+      <TopBar
+        @open-settings="settingsOpen = true"
+        @open-backup="backupOpen = true"
+        @open-claim="openClaimModal"
+      />
 
-      <main class="mx-auto w-full max-w-[1680px] px-3 pb-24 pt-4 sm:px-5">
+      <main class="mx-auto w-full max-w-[1680px] px-3 pt-4 sm:px-5" :class="batchMode ? 'pb-44' : 'pb-24'">
         <div class="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px] 2xl:grid-cols-[minmax(0,1fr)_440px]">
           <!-- Collection -->
           <section class="min-w-0 space-y-3">
@@ -293,8 +502,18 @@ onMounted(() => {
               :fetched-at="catalogState.fetchedAt"
               :loading="catalogState.loading"
               :error="catalogState.error"
+              :batch-mode="batchMode"
+              :unowned-count="unownedFilteredCount"
+              :selected-count="selectedBatchKeys.size"
+              :quick-series="quickSeries"
               @refresh="onRefresh"
               @reset="resetFilters"
+              @add-custom="customModalOpen = true"
+              @toggle-batch="toggleBatchMode"
+              @select-unowned="selectUnownedInFilter"
+              @select-series="selectUnownedBySeries"
+              @clear-selection="clearSelection"
+              @write-unowned="onWriteUnowned"
             />
 
             <div
@@ -309,8 +528,11 @@ onMounted(() => {
                 :bound="Boolean(progressState.bindings[item.key])"
                 :favorite="Boolean(progressState.progress[item.key]?.favorite)"
                 :count="progressState.progress[item.key]?.count ?? 0"
+                :batch-mode="batchMode"
+                :checked="isChecked(item.key)"
                 @select="onSelect"
                 @toggle-favorite="onToggleFavorite"
+                @toggle-check="toggleCheck"
               />
             </div>
 
@@ -341,6 +563,8 @@ onMounted(() => {
                 @bind-fixed="openBind($event, 'fixed')"
                 @write-temp="openBind($event, 'temp')"
                 @use-fixed="onUseFixed"
+                @generate-fixed="onGenerateFixed"
+                @generate-temp="onGenerateTemp"
               />
             </div>
           </aside>
@@ -368,6 +592,8 @@ onMounted(() => {
             @bind-fixed="openBind($event, 'fixed')"
             @write-temp="openBind($event, 'temp')"
             @use-fixed="onUseFixed"
+            @generate-fixed="onGenerateFixed"
+            @generate-temp="onGenerateTemp"
           />
         </div>
       </Transition>
@@ -379,10 +605,12 @@ onMounted(() => {
         :open="bindModal.open"
         :card="bindModal.card"
         :mode="bindModal.mode"
-        @close="bindModal.open = false"
+        :initial-file="bindModal.initialFile"
+        @close="closeBindModal"
         @bound="onBound"
         @temp-written="onTempWritten"
         @use-existing="onUseExistingFromBind"
+        @open-claim="onBindOpenClaim"
       />
       <GuidanceModal
         :open="guidance.open"
@@ -393,6 +621,39 @@ onMounted(() => {
         :steps="guidance.steps"
         @close="guidance.open = false"
       />
+      <CustomCardModal
+        :open="customModalOpen"
+        @close="customModalOpen = false"
+        @preview="onCustomPreview"
+        @jump="onCustomJump"
+        @saved="onCustomSaved"
+        @bind-existing="onCustomBindExisting"
+      />
+      <ClaimModal :open="claimModalOpen" @close="claimModalOpen = false" @done="onClaimDone" />
+
+      <!-- Floating batch action bar -->
+      <Transition name="fade">
+        <div
+          v-if="batchMode"
+          class="fixed inset-x-0 bottom-4 z-30 mx-auto flex w-[min(46rem,calc(100vw-1.5rem))] flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-accent/30 bg-[#0a0a12]/95 px-4 py-3 shadow-[0_18px_50px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+        >
+          <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+            <ListChecks :size="16" class="text-accent" />
+            已选 {{ batchCards.length }} 张
+          </span>
+          <span class="font-mono text-[11px] text-zinc-400">预计占用 ≈ {{ batchCards.length * 4 }} KB</span>
+          <span class="hidden text-[10px] text-zinc-500 sm:inline">4 KB 簇保守估算 · 已绑定 / V3 写入时自动跳过</span>
+          <div class="ml-auto flex items-center gap-2">
+            <button type="button" class="btn-soft btn-xs" :disabled="batchCards.length === 0" @click="clearSelection">清空</button>
+            <button type="button" class="btn-primary btn-xs sm:text-sm" :disabled="batchCards.length === 0" @click="openBatchModal">
+              <Sparkles :size="14" />
+              批量生成并写入 Pixl.js
+            </button>
+          </div>
+        </div>
+      </Transition>
+
+      <BatchWriteModal :open="batchModalOpen" :cards="batchCards" @close="batchModalOpen = false" @done="onBatchDone" />
 
       <Toasts />
     </div>

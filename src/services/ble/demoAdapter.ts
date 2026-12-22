@@ -80,6 +80,8 @@ export class DemoAdapter implements DeviceAdapter {
     this.nodes.set('I:/', { type: 'dir', name: 'I:', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/Fixed', { type: 'dir', name: 'Fixed', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/amiibo', { type: 'dir', name: 'amiibo', meta: EMPTY_META(), mtime: now });
+    this.nodes.set('E:/amiidb', { type: 'dir', name: 'amiidb', meta: EMPTY_META(), mtime: now });
+    this.nodes.set('E:/mycards', { type: 'dir', name: 'mycards', meta: EMPTY_META(), mtime: now });
     this.nodes.set('E:/settings.bin', {
       type: 'file',
       name: 'settings.bin',
@@ -87,17 +89,41 @@ export class DemoAdapter implements DeviceAdapter {
       meta: { flags: 1, notes: '', head: null, tail: null },
       mtime: now,
     });
-    // Simulated device-side dumps for experimenting with "pick an existing .bin on device".
-    // These are zero-filled placeholders held only in browser memory, never real card dumps.
-    for (const name of ['demo_mario.bin', 'demo_zelda.bin']) {
-      this.nodes.set(`E:/amiibo/${name}`, {
+    // Simulated device-side dumps for experimenting with claiming existing .bin files and
+    // auto-reading a root key file. All bytes are synthetic placeholders held only in browser
+    // memory — never real card dumps or real retail keys.
+    const writeId = (bytes: Uint8Array, head: number, tail: number) => {
+      const view = new DataView(bytes.buffer);
+      view.setUint32(0x54, head >>> 0, true);
+      view.setUint32(0x58, tail >>> 0, true);
+      view.setUint32(0x5c, 0, true);
+    };
+    const demoDumps: Array<{ dir: string; name: string; head: number; tail: number }> = [
+      { dir: 'amiibo', name: 'demo_mario.bin', head: 0x00000000, tail: 0x00340102 },
+      { dir: 'amiibo', name: 'demo_link.bin', head: 0x01000000, tail: 0x03530902 },
+      { dir: 'amiidb', name: 'demo_amiidb.bin', head: 0x0a0b0c0d, tail: 0x0e0f1011 },
+      { dir: 'mycards', name: 'demo_mycard.bin', head: 0x11223344, tail: 0x55667788 },
+    ];
+    for (const dump of demoDumps) {
+      const data = new Uint8Array(540);
+      writeId(data, dump.head, dump.tail);
+      this.nodes.set(`E:/${dump.dir}/${dump.name}`, {
         type: 'file',
-        name,
-        data: new Uint8Array(540),
+        name: dump.name,
+        data,
         meta: { flags: 0, notes: 'Demo placeholder', head: null, tail: null },
         mtime: now,
       });
     }
+    // Synthetic 160-byte demo key blob (all zeros, NOT a real key) so the auto-read key flow can
+    // be exercised in Demo mode. Generated cards are fake and only meaningful inside Demo mode.
+    this.nodes.set('E:/key_retail.bin', {
+      type: 'file',
+      name: 'key_retail.bin',
+      data: new Uint8Array(160),
+      meta: { flags: 0, notes: 'Demo placeholder key (synthetic zeros)', head: null, tail: null },
+      mtime: now,
+    });
   }
 
   async connect(): Promise<void> {

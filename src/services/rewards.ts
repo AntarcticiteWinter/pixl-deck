@@ -1,9 +1,25 @@
-import type { Amiibo, RewardSet, RewardThemeConfig, RewardThemeKey, RewardsData, ThemeKey } from '../types';
+import type {
+  Amiibo,
+  RewardSet,
+  RewardThemeConfig,
+  RewardThemeKey,
+  RewardsData,
+  ThemeKey,
+  UnlockType,
+} from '../types';
 import raw from '../data/rewards_zh.json';
 
 export const rewardsData = raw as unknown as RewardsData;
 
 export const THEME_KEYS: ThemeKey[] = ['zelda', 'splatoon', 'acnh', 'mario'];
+
+export const UNLOCK_TYPE_LABELS: Record<UnlockType, string> = rewardsData.unlockTypes ?? {
+  daily_drop: '每日随机掉落',
+  battle_wins: '对战胜场解锁',
+  fixed_unlock: '固定 / 兼容解锁',
+  villager: '居民 / 角色邀请',
+  fp_fighter: '斗士 FP / 通用奖励',
+};
 
 export function getThemeConfig(theme: RewardThemeKey): RewardThemeConfig | null {
   if (theme === 'generic') return null;
@@ -13,6 +29,23 @@ export function getThemeConfig(theme: RewardThemeKey): RewardThemeConfig | null 
 export function getRewardSet(theme: RewardThemeKey): RewardSet {
   if (theme === 'generic') return rewardsData.genericRewards;
   return rewardsData.rewards[theme] ?? rewardsData.genericRewards;
+}
+
+/**
+ * Card-specific reward set: theme-level entry merged with cardRewards[key] overrides
+ * (drops/rules/milestones are replaced as a whole when provided by the override).
+ */
+export function getCardRewardSet(amiibo: Pick<Amiibo, 'key' | 'amiiboSeries' | 'gameSeries'>): RewardSet {
+  const base = getRewardSet(resolveRewardTheme(amiibo));
+  const override = rewardsData.cardRewards?.[amiibo.key];
+  if (!override) return base;
+  return {
+    ...base,
+    ...override,
+    drops: override.drops ?? base.drops,
+    rules: override.rules ?? base.rules,
+    milestones: override.milestones ?? base.milestones,
+  };
 }
 
 /** Resolve which of the four reward themes an amiibo belongs to. */
@@ -42,4 +75,17 @@ export function getDailyLimit(theme: RewardThemeKey): number | null {
 export function getDailyNote(theme: RewardThemeKey): string {
   const config = getThemeConfig(theme);
   return config ? config.dailyNote : '每次有效刷卡计入累计次数，可在展柜中手动校准。';
+}
+
+export function getUnlockTypeLabel(type: UnlockType | undefined): string {
+  return type ? UNLOCK_TYPE_LABELS[type] ?? type : '社区整理';
+}
+
+/** True when every drop has a verified numeric rate (used for the "合计 100%" badge). */
+export function hasCompleteRates(drops: RewardSet['drops']): boolean {
+  return drops.length > 0 && drops.every((d) => typeof d.rate === 'number');
+}
+
+export function sumRates(drops: RewardSet['drops']): number {
+  return drops.reduce((sum, d) => sum + (typeof d.rate === 'number' ? d.rate : 0), 0);
 }

@@ -47,15 +47,22 @@ export async function restoreKeyRetail(): Promise<void> {
   });
 }
 
-export async function importKeyRetailFile(file: File): Promise<{ ok: boolean; message: string }> {
-  const buffer = await file.arrayBuffer();
-  const check = validateKeyRetailBuffer(buffer);
+/** Core importer for bytes from either the device (0x14) or a local file. Strictly 160 bytes. */
+export async function importKeyRetailBytes(
+  input: ArrayBuffer | Uint8Array,
+  sourceName: string,
+  persist: boolean,
+): Promise<{ ok: boolean; message: string }> {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const check = validateKeyRetailBuffer(bytes);
   if (!check.ok) return check;
-  memoryKey = buffer;
+
+  const copy = bytes.slice();
+  memoryKey = copy.buffer;
   let persisted = false;
-  if (settings.keyRetailPersist) {
+  if (persist) {
     try {
-      await storeKeyRetail(buffer.slice(0));
+      await storeKeyRetail(copy.buffer.slice(0));
       persisted = true;
     } catch (err) {
       console.warn('[key] persist failed', err);
@@ -63,13 +70,18 @@ export async function importKeyRetailFile(file: File): Promise<{ ok: boolean; me
   }
   Object.assign(keyRetailState, {
     loaded: true,
-    sourceName: file.name,
-    byteLength: buffer.byteLength,
-    fingerprint: await fingerprintBuffer(buffer),
+    sourceName,
+    byteLength: copy.byteLength,
+    fingerprint: await fingerprintBuffer(copy),
     persisted,
     loadedAt: Date.now(),
   });
   return { ok: true, message: check.message };
+}
+
+export async function importKeyRetailFile(file: File): Promise<{ ok: boolean; message: string }> {
+  const buffer = await file.arrayBuffer();
+  return importKeyRetailBytes(buffer, file.name, settings.keyRetailPersist);
 }
 
 /** Persist the already-imported key into IndexedDB after the user opts in. */
