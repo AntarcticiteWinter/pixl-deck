@@ -80,13 +80,16 @@ function log(line: string): void {
 }
 
 function describeDirectError(err: unknown): string {
+  const raw = err instanceof DOMException ? (err.message || err.name) : errorMessage(err);
   if (err instanceof DOMException) {
     if (err.name === 'NotFoundError') return '已取消选择蓝牙设备';
     if (err.name === 'SecurityError') return '浏览器出于安全策略拒绝了蓝牙访问';
     if (err.name === 'NetworkError') return '蓝牙连接失败或设备已断开';
-    return err.message || err.name;
   }
-  return errorMessage(err);
+  if (raw.includes('GATT Server is disconnected') || raw.includes('Cannot retrieve services')) {
+    return `${raw}；设备可能刚切换应用 / 休眠或离开范围 —— 请在 OLED 上重新进入 AmiiboLink 并保持亮屏后再连接`;
+  }
+  return raw;
 }
 
 function wireClientHooks(target: DirectLinkClient): void {

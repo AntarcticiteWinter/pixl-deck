@@ -21,7 +21,7 @@ import BaseModal from './BaseModal.vue';
 import AmiiboImage from './AmiiboImage.vue';
 import KeyImportPanel from './KeyImportPanel.vue';
 import { progressState } from '../stores/progress';
-import { deviceState } from '../stores/device';
+import { deviceState, readFixedDumpBytes } from '../stores/device';
 import { keyRetailState } from '../stores/keyRetail';
 import { pushToast } from '../stores/toasts';
 import {
@@ -262,6 +262,50 @@ function onPickDump(): void {
   dumpFileInput.value?.click();
 }
 
+/**
+ * Inherits the fixed card's 540B dump (same UID + game writeback) from device
+ * `${DRIVE}/Fixed/<key>.bin` into the browser direct-push cache. Read-only on device.
+ */
+async function onReadDeviceDump(): Promise<void> {
+  const card = props.card;
+  if (!card || busy.value || dumpBusy.value || vfsBusy.value) return;
+  const hadCache = Boolean(dumpMeta.value);
+  dumpBusy.value = true;
+  try {
+    const bytes = await readFixedDumpBytes(card.key);
+    if (bytes.length !== 540) {
+      pushToast('warning', '文件不是 540B 卡数据', `设备内 ${card.key}.bin 为 ${bytes.length}B，未导入直刷缓存。`);
+      return;
+    }
+    if (!dumpMatchesCard(bytes, card.key)) {
+      pushToast('warning', '与当前卡片不匹配', `设备内 ${card.key}.bin 的 Amiibo ID 与这张卡不一致，未导入。`);
+      return;
+    }
+    const ok = await cacheDirectDump(card.key, bytes, 'device');
+    if (!ok) {
+      pushToast('error', '写入直刷缓存失败', '浏览器 IndexedDB 写入失败，请检查存储权限或剩余空间。');
+      return;
+    }
+    await refreshDumpMeta();
+    pushToast(
+      'success',
+      hadCache ? '已从设备固定卡更新直刷缓存' : '已继承设备固定卡数据',
+      `下次直刷将使用设备内 ${card.key}.bin 的同一份数据（同一 UID${hadCache ? '及最新回写' : ''}）。`,
+      8000,
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    pushToast(
+      'warning',
+      `未能读取 ${card.key}.bin`,
+      `${message}；请确认该卡已写入设备 Fixed，或改用「导入 .bin 备份」。`,
+      8500,
+    );
+  } finally {
+    dumpBusy.value = false;
+  }
+}
+
 async function onImportDump(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0] ?? null;
@@ -481,10 +525,25 @@ function onBindTemp(): void {
           </div>
 
           <p class="text-[10px] leading-relaxed text-zinc-500">
-            同一浏览器再次直刷会复用这份 540B（同一 UID），游戏会认作同一张 amiibo。可导出 .bin 备份，换浏览器或清站点数据后导入即可恢复同一 UID；写进度游戏请用下方固定卡。
+            同一浏览器再次直刷会复用这份 540B（同一 UID），游戏会认作同一张 amiibo。之前用固定卡刷过的卡：连接文件传输后点「继承设备固定卡」即可把同一 UID（含游戏回写）带进直刷；也可导出 .bin 备份，换浏览器或清站点数据后导入恢复。写进度游戏请用下方固定卡。
           </p>
 
           <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-if="vfsConnected"
+              type="button"
+              class="btn-soft btn-xs"
+              :disabled="busy || dumpBusy || vfsBusy"
+              :title="
+                dumpMeta
+                  ? '重新读取设备 Fixed 里的同名文件，用设备上的最新数据（含游戏回写）覆盖本机直刷缓存'
+                  : '读取设备 Fixed 里的同名文件，把固定卡数据（同一 UID）继承到本机直刷缓存'
+              "
+              @click="onReadDeviceDump"
+            >
+              <HardDrive :size="11" />
+              {{ dumpMeta ? '从设备覆盖更新' : '继承设备固定卡' }}
+            </button>
             <button
               v-if="dumpMeta"
               type="button"
@@ -526,7 +585,8 @@ function onBindTemp(): void {
               <KeyRound :size="12" class="shrink-0 text-amber-300" />
               <span v-if="!dumpMeta">
                 还没有该卡的 540B 数据。若想纯本地签发新卡，请在下方导入 / 从设备读取你合法持有的 160B
-                <span class="font-mono">key_retail.bin</span>；或先在文件传输模式绑定一次该卡（会自动缓存）。
+                <span class="font-mono">key_retail.bin</span>；或先在文件传输模式绑定一次该卡（会自动缓存）。若这张卡已在设备
+                <span class="font-mono">Fixed/</span> 里，连接文件传输后点上方「继承设备固定卡」即可。
               </span>
               <span v-else>已缓存的数据可直接直刷；如需重新签发或每次新 UID，可在下方导入密钥（仅本机）。</span>
             </p>

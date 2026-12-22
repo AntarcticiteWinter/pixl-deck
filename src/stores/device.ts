@@ -181,7 +181,14 @@ function describeError(err: unknown): string {
     if (err.name === 'NetworkError') return '蓝牙连接失败或设备已断开';
     return err.message || err.name;
   }
-  return errorText(err);
+  const raw = errorText(err);
+  if (raw.includes('VERSION_INFO') && raw.includes('超时')) {
+    return `${raw}；请确认 Pixl.js OLED 当前停在「文件传输」应用 —— AmiiboLink 模式下该命令无响应，会一直超时`;
+  }
+  if (raw.includes('GATT Server is disconnected')) {
+    return `${raw}；设备可能已切换应用 / 休眠或离开范围，请在 OLED 上确认仍在目标应用后重试`;
+  }
+  return raw;
 }
 
 function log(line: string): void {
@@ -858,6 +865,22 @@ export async function writeTempCard(card: Amiibo, source: BinSource): Promise<Te
 }
 
 /* -------------------------------- backups --------------------------------- */
+
+/**
+ * Reads a fixed card's 540B dump straight from device `${DRIVE}/Fixed/<key>.bin`.
+ * Read-only: the device file is never modified. Callers decide how to cache the bytes
+ * (e.g. `cacheDirectDump`) so AmiiboLink direct push can reuse the exact same UID/data.
+ */
+export async function readFixedDumpBytes(key: string): Promise<Uint8Array> {
+  if (!adapter || deviceState.status !== 'connected') throw new Error('设备未连接');
+  return opMutex.run(() =>
+    withBusy(`正在读取设备内 ${key}.bin…`, async () => {
+      const a = requireAdapter();
+      const d = deviceState.drive ?? (await refreshDrivesLocked(a));
+      return readFixedFile(a, d.label, `${key}.bin`);
+    }),
+  );
+}
 
 export async function downloadFixedCard(fileName: string): Promise<void> {
   if (!adapter || deviceState.status !== 'connected') {

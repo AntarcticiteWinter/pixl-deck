@@ -138,7 +138,10 @@ function close(): void {
             <span class="text-zinc-200">连接后显示大量「未拥有」？</span>
             连接文件传输模式后会自动扫描 <span class="font-mono">/Fixed</span>、
             <span class="font-mono">/amiibo/data</span>（内置 Amiibo 数据库）、
-            <span class="font-mono">/amiibolink</span> 等目录，识别到的卡都会标记为已拥有并缓存 540B 数据。
+            <span class="font-mono">/amiibolink</span> 等目录，识别到的卡都会标记为已拥有
+            （<span class="font-mono">/Fixed</span> 按文件名识别，不读取内容）。
+            要把固定卡数据带进 AmiiboLink 直刷：打开该卡的「使用卡片」弹窗，点
+            <span class="text-zinc-200">「继承设备固定卡」</span>，即可用同一 UID 直刷。
           </p>
         </div>
         <div class="flex items-start gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] px-3 py-2.5 text-[11px] leading-relaxed text-amber-200/85">
