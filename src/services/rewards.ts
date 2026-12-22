@@ -59,7 +59,12 @@ export function resolveRewardTheme(amiibo: Pick<Amiibo, 'amiiboSeries' | 'gameSe
   return 'generic';
 }
 
-export function getZhName(amiibo: Pick<Amiibo, 'name'>): string {
+export function getZhName(amiibo: Pick<Amiibo, 'name'> & Partial<Pick<Amiibo, 'amiiboSeries'>>): string {
+  const collision = rewardsData.zhNamesBySeries?.[amiibo.name];
+  if (collision && amiibo.amiiboSeries) {
+    const bySeries = collision[amiibo.amiiboSeries];
+    if (bySeries) return bySeries;
+  }
   const exact = rewardsData.zhNames[amiibo.name];
   if (exact) return exact;
   // Composite fallback: "<character> - <variant>" where both parts are known
@@ -74,7 +79,7 @@ export function getZhName(amiibo: Pick<Amiibo, 'name'>): string {
 }
 
 /** True when the card has a curated or composite Chinese name (not just the English original). */
-export function hasZhTranslation(amiibo: Pick<Amiibo, 'name'>): boolean {
+export function hasZhTranslation(amiibo: Pick<Amiibo, 'name'> & Partial<Pick<Amiibo, 'amiiboSeries'>>): boolean {
   return getZhName(amiibo) !== amiibo.name;
 }
 
@@ -97,7 +102,7 @@ const NAME_SUFFIX_ZH: Record<string, string> = {
   'Silver Edition': '银色版',
   'Player 2': '玩家 2',
   'My Mario Wooden Blocks': '我的马力欧木制积木',
-  'Power Up Band': '能量提升手环',
+  'Power Up Band': '能量手环',
   'Metroid Dread': '密特罗德 生存恐惧',
   // outfits / modes
   Jacket: '夹克',

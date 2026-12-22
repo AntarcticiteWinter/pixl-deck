@@ -17,13 +17,16 @@ const API_URL = 'https://amiiboapi.org/api/amiibo/';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const rewards = JSON.parse(fs.readFileSync(path.resolve(here, '../src/data/rewards_zh.json'), 'utf8'));
 const zhNames = rewards.zhNames ?? {};
+const zhNamesBySeries = rewards.zhNamesBySeries ?? {};
 const SUFFIXES = new Set([
   'Baseball', 'Soccer', 'Tennis', 'Golf', 'Horse Racing', 'Wedding', 'Cat', 'Gold Edition',
   'Silver Edition', 'Player 2', 'My Mario Wooden Blocks', 'Power Up Band', 'Metroid Dread',
-  'Jacket', 'Coat', 'Kimono', 'Sweater', 'Dress', 'Alterna', 'Side Order',
+  'Jacket', 'Coat', 'Kimono', 'Sweater', 'Dress', 'Alterna', 'Side Order', 'Splatoon Raiders',
 ]);
 
-function zhFor(name) {
+function zhFor(name, series) {
+  const bySeries = zhNamesBySeries[name]?.[series];
+  if (bySeries) return bySeries;
   if (zhNames[name]) return zhNames[name];
   const m = /^(.+?)\s+-\s+(.+)$/.exec(name);
   if (m && zhNames[m[1]] && SUFFIXES.has(m[2])) return `${zhNames[m[1]]}（${m[2]}）`;
@@ -49,7 +52,7 @@ async function main() {
     const name = item.name;
     if (seen.has(name)) continue;
     seen.add(name);
-    if (zhFor(name)) {
+    if (zhFor(name, item.amiiboSeries)) {
       mapped += 1;
       continue;
     }

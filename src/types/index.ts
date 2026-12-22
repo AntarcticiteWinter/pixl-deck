@@ -129,4 +129,10 @@ export interface RewardsData {
   genericRewards: RewardSet;
   zhSeries: Record<string, string>;
   zhNames: Record<string, string>;
+  /**
+   * Collision overrides keyed by English name -> series -> Chinese name, for
+   * characters that share an English name but differ across series
+   * (e.g. Animal Crossing "Diana" vs Pragmata "Diana").
+   */
+  zhNamesBySeries?: Record<string, Record<string, string>>;
 }
