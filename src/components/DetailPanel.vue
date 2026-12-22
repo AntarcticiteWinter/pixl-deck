@@ -426,7 +426,7 @@ async function onCopyPath(): Promise<void> {
             <Minus :size="13" />
             -1
           </button>
-          <button type="button" class="btn-soft btn-xs" title="清零累计与今日计数（收藏保留）" @click="onReset">
+          <button type="button" class="btn-soft btn-xs" title="只清零本地手动记录的刷卡计数（收藏保留）；不会改变卡片编号 / UID / 设备数据" @click="onReset">
             <RotateCcw :size="12" />
             重置
           </button>
@@ -434,6 +434,10 @@ async function onCopyPath(): Promise<void> {
         </div>
 
         <div class="mt-3 space-y-1.5 text-[11px] leading-relaxed">
+          <p class="text-zinc-500">
+            <span class="text-zinc-300">「重置」只清零上面这个本地手动计数</span>，不会改变卡片编号、UID 或设备里的数据。
+            想让 Switch 把它当作一张全新卡，请打开卡片弹窗，在直刷区勾选「重新签发全新随机 UID」（需 160B 密钥）。
+          </p>
           <p v-if="dailyLimit !== null" class="flex flex-wrap items-center gap-x-2 gap-y-1 text-zinc-400">
             <span class="chip" :class="dailyReached ? 'border-amber-400/40 bg-amber-400/10 text-amber-200' : ''">
               <Clock :size="10" />
