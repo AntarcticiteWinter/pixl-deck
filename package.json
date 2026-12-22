@@ -4,7 +4,7 @@
   "version": "1.2.0",
   "description": "PixlDeck (像素卡组) — 纯静态 Amiibo 图鉴与 Pixl.js (OLED) Web Bluetooth 遥控台",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

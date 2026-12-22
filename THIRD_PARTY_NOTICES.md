@@ -3,6 +3,20 @@
 PixlDeck is an unofficial fan-made tool. It is not affiliated with, endorsed by, or sponsored by
 Nintendo. Amiibo is a trademark of Nintendo.
 
+## License Boundary
+
+PixlDeck's original code and the project as a whole are licensed under the **PolyForm
+Noncommercial License 1.0.0** (full text in `LICENSE`;
+https://polyformproject.org/licenses/noncommercial/1.0.0).
+
+The third-party components listed below remain licensed under their **original licenses** (for
+example, Mochi and maboii.js are MIT-licensed). Nothing in the PolyForm Noncommercial license
+replaces, restricts, or modifies those third-party license terms. The curated Chinese reward
+content in `src/data/rewards_zh.json` is additionally provided under CC BY-NC-SA 4.0
+(https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
+Required Notice: Copyright 2026 ACY-CAT (https://github.com/ACY-CAT/pixl-deck)
+
 ## Mochi (MochiNest)
 
 The BLE transport, command queue, chunk reassembly and MTU probing logic in
@@ -37,8 +51,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SO
 ## pixl.js
 
 Protocol facts (UUIDs, frame layout, VFS command numbers, metadata TLV types, path limits) were
-verified against the firmware sources at https://github.com/solosky/pixl.js. No firmware source
-code is bundled in this project.
+verified against the firmware sources at https://github.com/solosky/pixl.js, which is licensed
+under GNU GPL v2.0. Only protocol specifications and observable behavior were referenced; the
+protocol client in this project was implemented independently in TypeScript, and no pixl.js
+source code is copied, adapted, or bundled in this project.
 
 ## AmiiboAPI
 

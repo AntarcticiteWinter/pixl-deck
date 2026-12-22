@@ -1,7 +1,9 @@
 {
   "version": 2,
   "updatedAt": "2026-12-22",
-  "note": "PixlDeck 本地中文译名、主题归类与可核验奖励数据。中文名与机制整理自社区公开资料；未填 rate 的条目表示概率待核验，不代表官方概率。纯前端离线数据，与任天堂无关。",
+  "contentLicense": "CC BY-NC-SA 4.0",
+  "contentLicenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+  "note": "PixlDeck 本地中文译名、主题归类与可核验奖励数据。中文名与机制整理自社区公开资料（中文整理内容另适用 CC BY-NC-SA 4.0）；未填 rate 的条目表示概率待核验，不代表官方概率。纯前端离线数据，与任天堂无关。",
   "disclaimer": "所有数字概率仅在通过 scripts/import-botw-drops.ts 导入解包文本或经官方源逐条核对后才会填写 rate；verified=false 的条目在 UI 中标记为“社区整理/待核验”。累计里程碑为本地展柜玩法。",
   "unlockTypes": {
     "daily_drop": "每日随机掉落",
