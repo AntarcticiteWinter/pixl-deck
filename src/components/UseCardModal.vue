@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   ExternalLink,
   HardDrive,
   Info,
@@ -12,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   Zap,
 } from 'lucide-vue-next';
 import type { Amiibo, DeviceMode } from '../types';
@@ -23,17 +25,20 @@ import { deviceState } from '../stores/device';
 import { keyRetailState } from '../stores/keyRetail';
 import { pushToast } from '../stores/toasts';
 import {
+  cacheDirectDump,
   clearCachedDump,
   connectDirect,
   connectDirectDemo,
   directState,
   disconnectDirect,
   pushCardDirect,
+  readCachedDump,
   readCachedDumpMeta,
 } from '../stores/direct';
-import type { CachedDumpMeta } from '../services/amiibo/dumpCache';
+import { dumpMatchesCard, type CachedDumpMeta } from '../services/amiibo/dumpCache';
 import { getZhName } from '../services/rewards';
 import { isFirmwareBelow } from '../services/ble/library';
+import { downloadBlob } from '../utils/download';
 import { formatDateTime } from '../utils/format';
 
 const props = defineProps<{ open: boolean; card: Amiibo | null }>();
@@ -47,6 +52,8 @@ const emit = defineEmits<{
 const freshUid = ref(false);
 const dumpMeta = ref<CachedDumpMeta | null>(null);
 const refreshing = ref(false);
+const dumpBusy = ref(false);
+const dumpFileInput = ref<HTMLInputElement | null>(null);
 
 const zhName = computed(() => (props.card ? getZhName(props.card) : ''));
 const showSubName = computed(() => {
@@ -225,6 +232,65 @@ async function onClearCached(): Promise<void> {
     '已清除本卡直刷缓存',
     '只删除了浏览器 IndexedDB 中的 540B 副本，设备上的文件未被触碰；若这是唯一副本，下次签发会得到新 UID。',
   );
+}
+
+async function onExportCached(): Promise<void> {
+  const card = props.card;
+  if (!card || dumpBusy.value) return;
+  dumpBusy.value = true;
+  try {
+    const bytes = await readCachedDump(card.key);
+    if (!bytes || bytes.length !== 540) {
+      pushToast('warning', '没有可备份的直刷缓存', '请先直刷一次或绑定 / 导入该卡的 540B 数据。');
+      await refreshDumpMeta();
+      return;
+    }
+    downloadBlob(new Blob([bytes.buffer as ArrayBuffer], { type: 'application/octet-stream' }), `${card.key}.bin`);
+    pushToast(
+      'success',
+      '已备份直刷缓存',
+      `${card.key}.bin（540B，保留原 UID）；文件含卡片数据，请自行妥善保管，不要公开分享。`,
+      8000,
+    );
+  } finally {
+    dumpBusy.value = false;
+  }
+}
+
+function onPickDump(): void {
+  if (busy.value || dumpBusy.value) return;
+  dumpFileInput.value?.click();
+}
+
+async function onImportDump(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0] ?? null;
+  input.value = '';
+  const card = props.card;
+  if (!file || !card || busy.value || dumpBusy.value) return;
+  dumpBusy.value = true;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length !== 540) {
+      pushToast('warning', '无法导入 .bin', `需要 540B 的 NTAG215 转储（AmiiboLink 直刷备份），当前文件为 ${bytes.length}B。`);
+      return;
+    }
+    if (!dumpMatchesCard(bytes, card.key)) {
+      pushToast('warning', '备份与当前卡片不匹配', '文件内 0x54–0x5F 的 Amiibo ID 与这张卡不一致，未导入。');
+      return;
+    }
+    const ok = await cacheDirectDump(card.key, bytes, 'uploaded');
+    if (!ok) {
+      pushToast('error', '导入直刷缓存失败', '写入浏览器 IndexedDB 失败，请检查存储权限或剩余空间。');
+      return;
+    }
+    await refreshDumpMeta();
+    pushToast('success', '已从备份恢复直刷缓存', `下次直刷会复用这份 540B（原 UID）；来源文件 ${file.name}。`, 7500);
+  } catch (err) {
+    pushToast('error', '读取备份文件失败', err instanceof Error ? err.message : String(err));
+  } finally {
+    dumpBusy.value = false;
+  }
 }
 
 function onUseFixed(): void {
@@ -415,8 +481,39 @@ function onBindTemp(): void {
           </div>
 
           <p class="text-[10px] leading-relaxed text-zinc-500">
-            同一浏览器再次直刷会复用这份 540B（同一 UID），游戏会认作同一张 amiibo；请勿清除站点数据或换浏览器，否则该 UID 无法恢复。写进度游戏请用下方固定卡。
+            同一浏览器再次直刷会复用这份 540B（同一 UID），游戏会认作同一张 amiibo。可导出 .bin 备份，换浏览器或清站点数据后导入即可恢复同一 UID；写进度游戏请用下方固定卡。
           </p>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-if="dumpMeta"
+              type="button"
+              class="btn-soft btn-xs"
+              :disabled="busy || dumpBusy"
+              title="把当前卡片的 540B 直刷数据（含 UID）下载为 .bin 备份"
+              @click="onExportCached"
+            >
+              <Download :size="11" />
+              备份直刷 .bin
+            </button>
+            <button
+              type="button"
+              class="btn-soft btn-xs"
+              :disabled="busy || dumpBusy"
+              title="从之前导出的 540B .bin 恢复同一 UID 到本机直刷缓存（文件 ID 必须匹配当前卡片）"
+              @click="onPickDump"
+            >
+              <Upload :size="11" />
+              导入 .bin 备份
+            </button>
+            <input
+              ref="dumpFileInput"
+              type="file"
+              class="hidden"
+              accept=".bin,application/octet-stream"
+              @change="onImportDump"
+            />
+          </div>
 
           <p v-if="card.variant" class="flex gap-1.5 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/90">
             <AlertTriangle :size="12" class="mt-0.5 shrink-0" />
